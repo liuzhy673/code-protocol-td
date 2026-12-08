@@ -1,0 +1,15 @@
+{
+  "name": "fps-science-guide",
+  "version": "1.0.0",
+  "description": "交互式 3D FPS 科普指南与 WebSocket 1v1 联机中继服务",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

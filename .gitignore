@@ -1,0 +1,10 @@
+# 保护隐私与服务器信息，不上传到公开 GitHub 仓库
+upload.py
+deploy.md
+
+# 截图与依赖缓存
+preview/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
