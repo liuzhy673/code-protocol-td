@@ -1147,6 +1147,7 @@
 
     updateBattleLockUI() {
       const locked = this.isLocked();
+      document.body.classList.toggle("wave-live", !!(this.engine && this.engine.waveActive));
       $("#battle-lock-mask").classList.toggle("hidden", !locked);
       if (locked) {
         this.selectedPad = null;
