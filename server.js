@@ -1,140 +1,289 @@
-'use strict';
-const http = require('http');
-const { WebSocketServer } = require('ws');
-const { parse } = require('url');
-const fs = require('fs');
-const path = require('path');
+/* CODE: PROTOCOL — 零外部依赖原生 Node.js HTTP + RFC 6455 WebSocket 双人联机服务器 */
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const os = require("os");
 
-const PORT = Number(process.env.PORT) || 80;
-const MAX_PER_ROOM = 2;
-const RATE_LIMIT = 150;
-const PING_INTERVAL = 20000;
-const PUBLIC_DIR = path.resolve(__dirname, 'public');
-const UPLOAD_TOKEN = process.env.UPLOAD_TOKEN || '';
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 单文件上传上限 5MB
+const PORT = Number(process.env.PORT) || 8766;
+const ROOT = __dirname;
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js':   'application/javascript; charset=utf-8',
-  '.css':  'text/css; charset=utf-8',
-  '.png':  'image/png',
-  '.jpg':  'image/jpeg',
-  '.ico':  'image/x-icon',
-  '.md':   'text/plain; charset=utf-8'
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ico": "image/x-icon",
 };
 
-if (!fs.existsSync(PUBLIC_DIR)) fs.mkdirSync(PUBLIC_DIR, { recursive: true });
-
-const rooms = new Map();
-
-const server = http.createServer((req, res) => {
-  const u = parse(req.url, true);
-
-  // 健康检查接口（供 Render 等云平台探测服务存活）
-  if (req.method === 'GET' && u.pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('ok');
-    return;
+/* ===== Minimal RFC 6455 WebSocket Framing ===== */
+function encodeWsFrame(text) {
+  const payload = Buffer.from(text, "utf8");
+  const len = payload.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[0] = 0x81;
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
   }
+  return Buffer.concat([header, payload]);
+}
 
-  // 文件上传接口：仅在配置了环境变量 UPLOAD_TOKEN 时启用
-  if (req.method === 'POST' && u.pathname === '/upload') {
-    if (!UPLOAD_TOKEN || u.query.token !== UPLOAD_TOKEN) { res.writeHead(403); res.end('forbidden'); return; }
-    const fname = path.basename(u.query.file || 'file.html');
-    const dest = path.resolve(PUBLIC_DIR, fname);
-    if (!dest.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(400); res.end('bad filename'); return; }
-    const chunks = [];
-    let total = 0, aborted = false;
-    req.on('data', c => {
-      total += c.length;
-      if (total > MAX_UPLOAD_BYTES) {
-        aborted = true;
-        res.writeHead(413); res.end('payload too large');
-        req.destroy();
-        return;
+function attachWsClient(socket, onMessage, onClose) {
+  let buf = Buffer.alloc(0);
+  let closed = false;
+
+  const client = {
+    socket,
+    roomCode: null,
+    role: null, // 1 (Host) | 2 (Guest)
+    send(obj) {
+      if (closed || socket.destroyed) return;
+      try {
+        socket.write(encodeWsFrame(JSON.stringify(obj)));
+      } catch {}
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      try { socket.end(); } catch {}
+    },
+  };
+
+  socket.on("data", (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    while (buf.length >= 2) {
+      const b0 = buf[0];
+      const b1 = buf[1];
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let payloadLen = b1 & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (buf.length < 4) return;
+        payloadLen = buf.readUInt16BE(2);
+        offset = 4;
+      } else if (payloadLen === 127) {
+        if (buf.length < 10) return;
+        payloadLen = Number(buf.readBigUInt64BE(2));
+        offset = 10;
       }
-      chunks.push(c);
-    });
-    req.on('end', () => {
-      if (aborted) return;
-      fs.writeFile(dest, Buffer.concat(chunks), err => {
-        if (err) { res.writeHead(500); res.end('error'); }
-        else { res.writeHead(200); res.end('ok:' + fname); }
-      });
-    });
-    return;
-  }
 
-  // 静态文件服务（防路径穿越）
-  const reqRel = (u.pathname === '/' ? 'index.html' : u.pathname).replace(/^\/+/, '');
-  const filePath = path.resolve(PUBLIC_DIR, reqRel);
-  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403); res.end('forbidden'); return;
-  }
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      // 找不到就返回 index.html（单页应用兜底）
-      fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (e2, d2) => {
-        if (e2) { res.writeHead(404); res.end('not found'); }
-        else { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(d2); }
-      });
-      return;
+      const maskBytes = masked ? 4 : 0;
+      const totalLen = offset + maskBytes + payloadLen;
+      if (buf.length < totalLen) return;
+
+      const payload = Buffer.alloc(payloadLen);
+      if (masked) {
+        const mask = buf.subarray(offset, offset + 4);
+        const data = buf.subarray(offset + 4, totalLen);
+        for (let i = 0; i < payloadLen; i++) {
+          payload[i] = data[i] ^ mask[i % 4];
+        }
+      } else {
+        buf.copy(payload, 0, offset, totalLen);
+      }
+      buf = buf.subarray(totalLen);
+
+      if (opcode === 0x8) {
+        // Close frame
+        client.close();
+        if (onClose) onClose(client);
+        return;
+      } else if (opcode === 0x9) {
+        // Ping -> Pong
+        try {
+          const pong = Buffer.alloc(2);
+          pong[0] = 0x8a;
+          pong[1] = 0;
+          socket.write(pong);
+        } catch {}
+      } else if (opcode === 0x1) {
+        try {
+          const msg = JSON.parse(payload.toString("utf8"));
+          onMessage(client, msg);
+        } catch {}
+      }
     }
-    const ext = path.extname(filePath);
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
-    res.end(data);
   });
-});
 
-// WebSocket：挂在同一个 HTTP server 上，通过 Upgrade 头区分
-const wss = new WebSocketServer({ server });
+  const handleEnd = () => {
+    if (closed) return;
+    closed = true;
+    if (onClose) onClose(client);
+  };
+  socket.on("close", handleEnd);
+  socket.on("error", handleEnd);
+  return client;
+}
 
-function notifyRoom(room, roomId) {
-  const payload = JSON.stringify({ type: 'room', room: roomId, count: room.size, max: MAX_PER_ROOM });
-  for (const peer of room) {
-    if (peer.readyState === 1) {
-      try { peer.send(payload); } catch (e) {}
+/* ===== Room Manager (2-Player Co-op Rooms) ===== */
+const rooms = new Map(); // code -> { code, stageIdx, host, guest }
+
+function genRoomCode() {
+  for (let i = 0; i < 40; i++) {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    if (!rooms.has(code)) return code;
+  }
+  return String(Date.now()).slice(-4);
+}
+
+function leaveRoom(client) {
+  if (!client.roomCode) return;
+  const room = rooms.get(client.roomCode);
+  client.roomCode = null;
+  const oldRole = client.role;
+  client.role = null;
+  if (!room) return;
+
+  if (oldRole === 1) {
+    if (room.guest) {
+      room.guest.send({ type: "peer_left", reason: "HOST_DISCONNECTED" });
+      room.guest.roomCode = null;
+      room.guest.role = null;
+    }
+    rooms.delete(room.code);
+  } else if (oldRole === 2) {
+    room.guest = null;
+    if (room.host) {
+      room.host.send({ type: "peer_left", reason: "ALLY_DISCONNECTED" });
     }
   }
 }
 
-wss.on('connection', (ws, req) => {
-  const { query } = parse(req.url, true);
-  const roomId = String(query.room || 'g1').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'g1';
+function handleWsMessage(client, msg) {
+  if (!msg || typeof msg.type !== "string") return;
 
-  if (!rooms.has(roomId)) rooms.set(roomId, new Set());
-  const room = rooms.get(roomId);
+  if (msg.type === "create_room") {
+    leaveRoom(client);
+    const code = genRoomCode();
+    const stageIdx = Number.isInteger(msg.stageIdx) ? msg.stageIdx : 5;
+    const room = { code, stageIdx, host: client, guest: null };
+    rooms.set(code, room);
+    client.roomCode = code;
+    client.role = 1;
+    client.send({ type: "room_created", code, role: 1, stageIdx });
+    return;
+  }
 
-  if (room.size >= MAX_PER_ROOM) { ws.close(1008, 'room full'); return; }
-  room.add(ws);
-  notifyRoom(room, roomId);
-
-  ws._msgCount = 0; ws._rateReset = Date.now() + 1000; ws._alive = true;
-
-  const ping = setInterval(() => {
-    if (!ws._alive) { ws.terminate(); return; }
-    ws._alive = false; ws.ping();
-  }, PING_INTERVAL);
-
-  ws.on('pong', () => { ws._alive = true; });
-  ws.on('message', (data, isBinary) => {
-    const now = Date.now();
-    if (now > ws._rateReset) { ws._msgCount = 0; ws._rateReset = now + 1000; }
-    if (++ws._msgCount > RATE_LIMIT || data.length > 4096) return;
-    const text = isBinary ? data : data.toString('utf8');
-    for (const peer of room) {
-      if (peer !== ws && peer.readyState === 1) {
-        try { peer.send(text); } catch (e) {}
-      }
+  if (msg.type === "join_room") {
+    const code = String(msg.code || "").trim();
+    const room = rooms.get(code);
+    if (!room) {
+      client.send({ type: "room_error", message: "房间号不存在" });
+      return;
     }
+    if (room.guest) {
+      client.send({ type: "room_error", message: "房间已满 (2/2)" });
+      return;
+    }
+    leaveRoom(client);
+    room.guest = client;
+    client.roomCode = code;
+    client.role = 2;
+    client.send({ type: "room_joined", code, role: 2, stageIdx: room.stageIdx });
+    room.host.send({ type: "peer_joined", code, stageIdx: room.stageIdx });
+    return;
+  }
+
+  if (msg.type === "leave_room") {
+    leaveRoom(client);
+    return;
+  }
+
+  // Relay all gameplay messages between Host(1) and Guest(2) inside the same room
+  const room = client.roomCode ? rooms.get(client.roomCode) : null;
+  if (!room) return;
+  if (msg.type === "change_stage" && client.role === 1 && Number.isInteger(msg.stageIdx)) {
+    room.stageIdx = msg.stageIdx;
+  }
+  const peer = client.role === 1 ? room.guest : room.host;
+  if (peer) {
+    peer.send({ ...msg, from: client.role });
+  }
+}
+
+/* ===== HTTP Static Server + WS Upgrade ===== */
+const server = http.createServer((req, res) => {
+  const urlPath = (req.url || "/").split("?")[0];
+  let relPath = urlPath === "/" ? "/index.html" : decodeURIComponent(urlPath);
+  const fullPath = path.normalize(path.join(ROOT, relPath));
+
+  // Prevent path traversal outside workspace
+  if (!fullPath.startsWith(ROOT)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+
+  fs.readFile(fullPath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
+    const ext = path.extname(fullPath).toLowerCase();
+    res.writeHead(200, {
+      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Cache-Control": "no-cache",
+    });
+    res.end(data);
   });
-  ws.on('close', () => {
-    clearInterval(ping);
-    room.delete(ws);
-    if (room.size === 0) rooms.delete(roomId);
-    else notifyRoom(room, roomId);
-  });
-  ws.on('error', () => {});
 });
 
-server.listen(PORT, () => console.log('Server on port ' + PORT + ', public dir: ' + PUBLIC_DIR));
+server.on("upgrade", (req, socket) => {
+  const key = req.headers["sec-websocket-key"];
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+  const accept = crypto
+    .createHash("sha1")
+    .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+
+  socket.write(
+    "HTTP/1.1 101 Switching Protocols\r\n" +
+      "Upgrade: websocket\r\n" +
+      "Connection: Upgrade\r\n" +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  );
+
+  attachWsClient(socket, handleWsMessage, leaveRoom);
+});
+
+function getLanIps() {
+  const nets = os.networkInterfaces();
+  const ips = [];
+  for (const name of Object.keys(nets)) {
+    for (const ni of nets[name] || []) {
+      if (ni.family === "IPv4" && !ni.internal) ips.push(ni.address);
+    }
+  }
+  return ips;
+}
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`CODE: PROTOCOL Co-op Server running on:`);
+  console.log(`  Local: http://127.0.0.1:${PORT}/`);
+  getLanIps().forEach((ip) => console.log(`  LAN:   http://${ip}:${PORT}/`));
+});
