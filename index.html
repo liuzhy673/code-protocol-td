@@ -24,13 +24,23 @@
 
       <div class="title-actions">
         <button id="btn-play-now" class="tac-btn tac-btn-primary tac-btn-lg">
-          ▶ 单人闯关 · STAGE 01
+          <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>
+          单人闯关 · STAGE 01
         </button>
         <button id="btn-open-coop-title" class="tac-btn tac-btn-coop tac-btn-lg">
-          👥 双人联机协防
+          <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          双人联机协防
         </button>
         <button id="btn-open-mv-title" class="tac-btn tac-btn-amber tac-btn-lg hidden">
-          🎬 重温通关彩蛋 MV
+          <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          重温通关彩蛋 MV
+        </button>
+      </div>
+
+      <div class="title-audio-row">
+        <button id="btn-title-bgm" class="bgm-consent-btn" title="由玩家自主决定是否开启高燃战术背景音乐">
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="title-bgm-label">高燃背景音乐：已关闭（点击允许开启）</span>
         </button>
       </div>
     </div>
@@ -48,24 +58,24 @@
 
     <div class="hud-center">
       <div class="stat-pill pill-core" title="基地核心生命值">
-        <span>❤️</span>
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         <strong id="hud-hp">3/3</strong>
       </div>
       <div id="hud-rewind-wrap" class="stat-pill pill-rewind hidden" title="战术回溯生命：多波次失误时可消耗 1 次重打当前波次，无需整关重来">
-        <span>🔄</span>
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         <strong id="hud-rewind">3/3</strong>
       </div>
       <div class="stat-pill pill-wave" title="当前波次">
-        <span>⚔️</span>
+        <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         <strong id="hud-wave">1/1</strong>
       </div>
       <div id="hud-gold-wrap" class="stat-pill pill-gold hidden" title="递增波次军费预算">
-        <span>🪙</span>
+        <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="3"/></svg>
         <strong id="hud-gold">230</strong>
         <span id="hud-stipend" class="stipend-tag">下波+115</span>
       </div>
       <div id="hud-timer-wrap" class="timer-pill hidden" title="备战倒计时 (120s)">
-        <span>⏱️</span>
+        <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
         <strong id="hud-timer">120s</strong>
         <div class="timer-track"><div id="hud-timer-fill" class="timer-fill"></div></div>
       </div>
@@ -73,15 +83,38 @@
 
     <div class="hud-right">
       <div id="view-mode-toggle" class="view-mode-toggle" title="随时切换：战术卡片视图 / 交互式代码视图">
-        <button class="vm-btn active" data-vm="card">🎮 战术</button>
-        <button class="vm-btn" data-vm="code">💻 代码</button>
+        <button class="vm-btn active" data-vm="card">
+          <svg class="ui-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          战术
+        </button>
+        <button class="vm-btn" data-vm="code">
+          <svg class="ui-ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          代码
+        </button>
       </div>
-      <button id="btn-coop" class="tac-btn tac-btn-sm tac-btn-coop" title="双人联机合作模式">👥 联机</button>
-      <button id="btn-neko-tip" class="tac-btn tac-btn-sm tac-btn-neko" title="重新打开本关交互导览">📘 教程</button>
-      <button id="btn-guide" class="tac-btn tac-btn-sm tac-btn-amber">❓ 图鉴</button>
-      <button id="btn-speed" class="tac-btn tac-btn-sm">1× ▶</button>
-      <button id="btn-restart" class="tac-btn tac-btn-sm" title="重开本关">↺</button>
-      <button id="btn-mute" class="tac-btn tac-btn-sm" title="音效开关">🔊</button>
+      <button id="btn-coop" class="tac-btn tac-btn-sm tac-btn-coop" title="双人联机合作模式">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        联机
+      </button>
+      <button id="btn-neko-tip" class="tac-btn tac-btn-sm" title="重新打开本关交互导览">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        教程
+      </button>
+      <button id="btn-guide" class="tac-btn tac-btn-sm" title="兵种与敌人图鉴">
+        <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        图鉴
+      </button>
+      <button id="btn-speed" class="tac-btn tac-btn-sm" title="战斗倍速">1× ▶</button>
+      <button id="btn-bgm-toggle" class="tac-btn tac-btn-sm btn-bgm" title="点击开启 / 关闭高燃背景音乐">
+        <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="hud-bgm-label">BGM 关</span>
+      </button>
+      <button id="btn-mute" class="tac-btn tac-btn-sm" title="音效开关（开火/破盾提示音）">
+        <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <button id="btn-restart" class="tac-btn tac-btn-sm" title="重开本关">
+        <svg class="ui-ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
     </div>
   </header>
 
@@ -169,8 +202,8 @@
       <!-- 1. 自顶向下 OOP 继承树导航器 -->
       <div id="ide-tree" class="ide-card ide-tree-card">
         <div class="ide-card-head">
-          <span class="head-tag tag-cyan">🌳 class Character 继承树</span>
-          <span id="tree-active-meta" class="mono-dim">顶层基类 ➜ 4大类 ➜ 子类</span>
+          <span class="head-tag tag-cyan">HIERARCHY // class Character</span>
+          <span id="tree-active-meta" class="mono-dim">点地图高台部署 · 点下方切换类</span>
         </div>
         <div id="tree-base-row" class="tree-base-row"></div>
         <div id="tree-sub-wrap" class="tree-sub-wrap hidden">
@@ -196,7 +229,10 @@
         <div id="ide-chip-bar" class="ide-chip-bar">
           <div class="chip-bar-head">
             <span id="chip-bar-title" class="chip-bar-title">芯片库 · 按住拖入上方攻击槽</span>
-            <div id="trash-dropzone" class="trash-zone" title="拖到此处删除语句">🗑️ 拖此删行</div>
+            <div id="trash-dropzone" class="trash-zone" title="拖到此处删除语句">
+              <svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              拖此删行
+            </div>
           </div>
           <div id="chip-palette" class="chip-palette"></div>
         </div>

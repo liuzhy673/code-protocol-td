@@ -8,6 +8,16 @@
     return sch && sch.parent ? sch.parent : classId;
   }
 
+  const FAMILY_SVG = {
+    archer: `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>`,
+    mage: `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polygon points="12 7 16 12 12 17 8 12 12 7" fill="currentColor" opacity="0.35"/></svg>`,
+    barracks: `<svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="7" x2="12" y2="15"/><line x1="8" y1="11" x2="16" y2="11"/></svg>`,
+    cannon: `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/></svg>`,
+  };
+
+  const SFX_ON_SVG = `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+  const SFX_OFF_SVG = `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+
   class ProtocolApp {
     constructor() {
       this.stages = window.STAGES;
@@ -329,9 +339,23 @@
 
       $("#btn-mute").addEventListener("click", () => {
         window.TacAudio.enabled = !window.TacAudio.enabled;
-        $("#btn-mute").textContent = window.TacAudio.enabled ? "🔊" : "🔇";
+        $("#btn-mute").innerHTML = window.TacAudio.enabled ? SFX_ON_SVG : SFX_OFF_SVG;
+        $("#btn-mute").classList.toggle("muted", !window.TacAudio.enabled);
         if (window.TacAudio.enabled) window.TacAudio.snap();
       });
+
+      const handleBgmToggle = async () => {
+        if (!window.TacAudio || !window.TacAudio.bgm) return;
+        const next = !window.TacAudio.bgm.active;
+        await window.TacAudio.bgm.setEnabled(next);
+        this.updateBgmUI();
+        if (next) window.TacAudio.snap();
+      };
+      const hudBgmBtn = $("#btn-bgm-toggle");
+      if (hudBgmBtn) hudBgmBtn.addEventListener("click", handleBgmToggle);
+      const titleBgmBtn = $("#btn-title-bgm");
+      if (titleBgmBtn) titleBgmBtn.addEventListener("click", handleBgmToggle);
+      this.updateBgmUI();
 
       $("#btn-start-wave").addEventListener("click", () => {
         if (this.engine.waveActive || this.engine.ended) return;
@@ -1145,9 +1169,23 @@
       }
     }
 
+    updateBgmUI() {
+      const on = !!(window.TacAudio && window.TacAudio.bgm && window.TacAudio.bgm.active);
+      const hudBtn = $("#btn-bgm-toggle");
+      const hudLbl = $("#hud-bgm-label");
+      const titleBtn = $("#btn-title-bgm");
+      const titleLbl = $("#title-bgm-label");
+      if (hudBtn) hudBtn.classList.toggle("bgm-on", on);
+      if (hudLbl) hudLbl.textContent = on ? "BGM 开" : "BGM 关";
+      if (titleBtn) titleBtn.classList.toggle("bgm-on", on);
+      if (titleLbl) titleLbl.textContent = on ? "高燃背景音乐：已开启（战斗自动拉满）" : "高燃背景音乐：已关闭（点击允许开启）";
+    }
+
     updateBattleLockUI() {
       const locked = this.isLocked();
-      document.body.classList.toggle("wave-live", !!(this.engine && this.engine.waveActive));
+      const waveLive = !!(this.engine && this.engine.waveActive);
+      document.body.classList.toggle("wave-live", waveLive);
+      if (window.TacAudio && window.TacAudio.bgm) window.TacAudio.bgm.setBattleMode(waveLive);
       $("#battle-lock-mask").classList.toggle("hidden", !locked);
       if (locked) {
         this.selectedPad = null;
@@ -1338,6 +1376,7 @@
     /* ===== Stage 7 Ending MV Controls ===== */
     openEndingMV() {
       this.hideNeko();
+      if (window.TacAudio && window.TacAudio.bgm) window.TacAudio.bgm.pauseForMv();
       $("#mv-overlay").classList.add("active");
       if (this.mvPlayer) this.mvPlayer.start();
     }
@@ -1345,6 +1384,7 @@
     closeEndingMV() {
       if (this.mvPlayer) this.mvPlayer.stop();
       $("#mv-overlay").classList.remove("active");
+      if (window.TacAudio && window.TacAudio.bgm) window.TacAudio.bgm.resumeAfterMv();
     }
 
     updateWaveHud() {
@@ -1501,7 +1541,7 @@
           const badge = s.damageType === "magic" ? `<span class="tn-badge b-magic">法</span>` : `<span class="tn-badge b-phys">物</span>`;
           return `
             <button class="tree-node ${actCls}" data-tree-cls="${bid}">
-              <span class="tn-top">${s.ico} ${s.short} ${badge}</span>
+              <span class="tn-top">${FAMILY_SVG[bid] || s.ico} ${s.short} ${badge}</span>
               <span class="tn-sub">${s.cn}(${famCount})</span>
             </button>`;
         })
@@ -2055,20 +2095,15 @@
       const drawer = $("#pad-action-drawer");
       const unlocked = this.stage.unlockedClasses || ["archer"];
 
-      if (unlocked.length <= 1 || this.isLocked()) {
+      if (unlocked.length <= 1 || this.isLocked() || !this.selectedPad) {
         topCard.classList.add("hidden");
+        topCard.classList.remove("active-pad");
+        promptEl.classList.add("hidden");
         drawer.classList.add("hidden");
         return;
       }
 
       topCard.classList.remove("hidden");
-      if (!this.selectedPad) {
-        topCard.classList.remove("active-pad");
-        promptEl.classList.remove("hidden");
-        drawer.classList.add("hidden");
-        return;
-      }
-
       topCard.classList.add("active-pad");
       promptEl.classList.add("hidden");
       drawer.classList.remove("hidden");
@@ -2156,7 +2191,7 @@
           const isMag = fs.damageType === "magic";
           const act = fid === this.deployTab ? "active" : "";
           const badge = isMag ? `<span class="dt-kind k-magic">法</span>` : `<span class="dt-kind k-phys">物</span>`;
-          return `<button class="deploy-tab ${isMag ? "tab-magic" : ""} ${act}" data-dtab="${fid}">${fs.ico} ${fs.cn.replace("塔", "").replace("营", "").replace("台", "")} ${badge}</button>`;
+          return `<button class="deploy-tab ${isMag ? "tab-magic" : ""} ${act}" data-dtab="${fid}">${FAMILY_SVG[fid] || fs.ico} ${fs.cn.replace("塔", "").replace("营", "").replace("台", "")} ${badge}</button>`;
         })
         .join("");
 
