@@ -81,8 +81,20 @@ code { font-family: var(--mono); color: #bae6fd; font-size: 0.94em; }
 .tac-btn:active:not(:disabled) { transform: translateY(0px) scale(0.98); }
 .tac-btn:disabled { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
 .tac-btn-sm { padding: 6px 12px; font-size: 13.5px; }
-.tac-btn-lg { padding: 15px 34px; font-size: 17px; border-radius: 10px; letter-spacing: 0.6px; }
-.btn-start-big { padding: 11px 24px; font-size: 16px; letter-spacing: 0.5px; }
+.tac-btn-lg {
+  padding: 15px 36px;
+  font-size: 17px;
+  border-radius: 3px;
+  letter-spacing: 0.8px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.btn-start-big {
+  padding: 11px 26px;
+  font-size: 16px;
+  letter-spacing: 0.6px;
+  border-radius: 3px;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
 
 .tac-btn-primary {
   background: linear-gradient(135deg, #06b6d4 0%, #0284c7 52%, #2563eb 100%);
@@ -211,17 +223,21 @@ code { font-family: var(--mono); color: #bae6fd; font-size: 0.94em; }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: linear-gradient(180deg, #13203a, #0a1120);
-  border: 1px solid rgba(34, 211, 238, 0.36);
-  border-radius: 7px;
-  padding: 6px 12px;
+  background: linear-gradient(180deg, #162542, #091020);
+  border: 1px solid rgba(34, 211, 238, 0.48);
+  border-radius: 3px;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  padding: 6px 14px;
   color: #ffffff;
   cursor: pointer;
   font-family: var(--mono);
   font-weight: 900;
   font-size: 14px;
-  letter-spacing: 0.7px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 14px rgba(34, 211, 238, 0.12);
+  letter-spacing: 1px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 16px rgba(34, 211, 238, 0.14);
+}
+body.wave-live .hud-bar::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(244, 63, 94, 0.85) 30%, rgba(250, 204, 21, 0.7) 70%, transparent 100%);
 }
 .hud-brand:hover { border-color: var(--cyan); box-shadow: 0 0 18px rgba(34, 211, 238, 0.3); }
 .brand-hex { color: var(--cyan); font-size: 16px; text-shadow: 0 0 10px rgba(34, 211, 238, 0.8); }
@@ -300,13 +316,14 @@ code { font-family: var(--mono); color: #bae6fd; font-size: 0.94em; }
 .timer-pill.urgent .timer-fill { background: var(--crimson); }
 
 .wave-radar {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 9px;
-  background: rgba(15, 22, 36, 0.95);
-  border: 1.5px dashed var(--line-hi);
+  padding: 6px 11px;
+  border-radius: 7px;
+  background: rgba(7, 11, 22, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.28);
   font-family: var(--sans);
   font-size: 13.5px;
   font-weight: 700;
@@ -490,15 +507,17 @@ body.wave-live .canvas-stage {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 14px;
-  border-radius: 99px;
-  background: rgba(15, 23, 42, 0.97);
-  border: 2px solid var(--crimson);
+  padding: 7px 15px;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(244, 63, 94, 0.16) 0 8px, rgba(15, 23, 42, 0.94) 8px 16px);
+  border: 1.5px solid var(--crimson);
   color: #fecdd3;
   font-family: var(--mono);
   font-size: 13.5px;
-  font-weight: 800;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(244, 63, 94, 0.28);
 }
 
 .ide-card {

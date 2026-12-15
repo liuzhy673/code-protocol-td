@@ -93,6 +93,9 @@
       this.beams = [];
       this.particles = [];
       this.rings = [];
+      this.muzzles = [];
+      this.slashes = [];
+      this.floatTexts = [];
       this.nextEnemyId = 1;
       this.nextSoldierId = 1;
 
@@ -316,6 +319,9 @@
       this.beams = [];
       this.particles = [];
       this.rings = [];
+      this.muzzles = [];
+      this.slashes = [];
+      this.floatTexts = [];
       this.shake = 0;
       this.coreFlash = 0;
 
@@ -650,6 +656,9 @@
       this.beams = [];
       this.particles = [];
       this.rings = [];
+      this.muzzles = [];
+      this.slashes = [];
+      this.floatTexts = [];
       this.soldiers = [];
       this.shake = 0;
       this.coreFlash = 0;
@@ -735,25 +744,55 @@
       }
     }
 
-    spawnRing(x, y, color, maxR = 46) {
-      this.rings.push({ x, y, r: 8, maxR, color, life: 0.42, maxLife: 0.42 });
+    spawnRing(x, y, color, maxR = 46, kind = "normal") {
+      this.rings.push({ x, y, r: 8, maxR, color, kind, life: kind === "quake" || kind === "frost" ? 0.52 : 0.42, maxLife: kind === "quake" || kind === "frost" ? 0.52 : 0.42 });
       if (this.coopMode && this.myRole === 1 && this.pendingEvents.length < 24) {
         this.pendingEvents.push({ k: "ring", x: Math.round(x), y: Math.round(y), r: maxR, c: color });
       }
     }
 
-    burstParticles(x, y, color, count = 8) {
+    spawnMuzzle(x, y, angle, color, size = 14) {
+      if (this.muzzles.length > 36) this.muzzles.shift();
+      this.muzzles.push({ x, y, angle, color, size, life: 0.14, maxLife: 0.14 });
+    }
+
+    spawnSlash(x, y, angle, color) {
+      if (this.slashes.length > 32) this.slashes.shift();
+      this.slashes.push({ x, y, angle, color, life: 0.18, maxLife: 0.18 });
+    }
+
+    spawnFloatText(x, y, text, color = "#fef08a", size = 12) {
+      if (this.floatTexts.length > 26) this.floatTexts.shift();
+      this.floatTexts.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y - 12,
+        vy: -36,
+        text,
+        color,
+        size,
+        life: 0.72,
+        maxLife: 0.72,
+      });
+    }
+
+    burstParticles(x, y, color, count = 8, style = "spark") {
+      if (this.particles.length > 260) {
+        this.particles.splice(0, this.particles.length - 220);
+      }
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
-        const sp = 35 + Math.random() * 110;
+        const sp = style === "smoke" ? (14 + Math.random() * 44) : style === "ember" ? (18 + Math.random() * 56) : (40 + Math.random() * 130);
+        const life = style === "smoke" ? (0.42 + Math.random() * 0.25) : style === "ember" ? (0.38 + Math.random() * 0.28) : (0.24 + Math.random() * 0.24);
         this.particles.push({
           x, y,
           vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp,
+          vy: Math.sin(a) * sp + (style === "ember" ? -28 : 0),
           color,
-          size: 2.4 + Math.random() * 2.6,
-          life: 0.28 + Math.random() * 0.22,
-          maxLife: 0.5,
+          style,
+          size: style === "smoke" ? (5 + Math.random() * 6) : style === "shard" ? (3.2 + Math.random() * 2.8) : (2.2 + Math.random() * 2.8),
+          rot: Math.random() * Math.PI * 2,
+          life,
+          maxLife: life,
         });
       }
       if (this.coopMode && this.myRole === 1 && count >= 12 && this.pendingEvents.length < 24) {
@@ -810,7 +849,9 @@
           enemy.shield = Math.max(0, enemy.shield - getBal("empShieldBreak", 54));
           this.burstParticles(enemy.x, enemy.y, "#22d3ee", 9);
           if (enemy.shield === 0) {
-            this.spawnRing(enemy.x, enemy.y, "#22d3ee", 36);
+            this.spawnRing(enemy.x, enemy.y, "#22d3ee", 44, "emp_hex");
+            this.burstParticles(enemy.x, enemy.y, "#67e8f9", 14, "shard");
+            this.spawnFloatText(enemy.x, enemy.y, "⚡破盾 -35", "#67e8f9", 12.5);
             window.TacAudio.shieldBreak();
             // 破盾过载：击碎蓝盾延长回充冷却并触发额外电击真伤，奖励装备 EMP！
             enemy.shieldTimer = Math.max(enemy.shieldTimer, enemy.shieldRegen * 2.0);
@@ -889,7 +930,13 @@
       enemy.hp -= finalDmg;
       enemy.hitFlash = 0.13;
       const pCol = dmgType === "magic" ? (opts.applyBurn ? "#fb923c" : opts.frostChill ? "#38bdf8" : "#a5b4fc") : "#fbbf24";
-      this.burstParticles(enemy.x, enemy.y, pCol, finalDmg >= 50 ? 9 : 5);
+      const pStyle = opts.applyBurn ? "ember" : opts.frostChill ? "shard" : "spark";
+      this.burstParticles(enemy.x, enemy.y, pCol, finalDmg >= 50 ? 11 : 5, pStyle);
+      if (opts.isSniper && finalDmg >= 35) {
+        this.spawnFloatText(enemy.x, enemy.y, `🎯-${finalDmg}`, "#fb7185", 13);
+      } else if (opts.applyStun && enemy.stunTimer > 0.25) {
+        this.spawnFloatText(enemy.x, enemy.y, "💫STUN", "#fde047", 11);
+      }
       return this.checkDeath(enemy);
     }
 
@@ -921,10 +968,28 @@
         const pt = this.particles[i];
         pt.x += pt.vx * rawDt;
         pt.y += pt.vy * rawDt;
-        pt.vx *= 0.94;
-        pt.vy *= 0.94;
+        pt.vx *= pt.style === "smoke" ? 0.91 : 0.94;
+        pt.vy *= pt.style === "smoke" ? 0.91 : 0.94;
+        if (pt.style === "ember") pt.vy -= 36 * rawDt;
+        if (pt.style === "smoke") pt.size += 14 * rawDt;
+        if (pt.style === "shard") pt.rot = (pt.rot || 0) + 7 * rawDt;
         pt.life -= rawDt;
         if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.muzzles.length - 1; i >= 0; i--) {
+        this.muzzles[i].life -= rawDt;
+        if (this.muzzles[i].life <= 0) this.muzzles.splice(i, 1);
+      }
+      for (let i = this.slashes.length - 1; i >= 0; i--) {
+        this.slashes[i].life -= rawDt;
+        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+      }
+      for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatTexts[i];
+        ft.y += ft.vy * rawDt;
+        ft.vy *= 0.92;
+        ft.life -= rawDt;
+        if (ft.life <= 0) this.floatTexts.splice(i, 1);
       }
 
       if (!this.stage || this.ended || this.paused) return;
@@ -991,14 +1056,27 @@
         else if (family === "cannon") this.updateCannonFamily(pad, t, dt);
       }
 
-      // Projectiles
+      // Projectiles (with motion trails & flight VFX!)
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
+        if (!p.trail) p.trail = [];
+        p.trail.push({ x: p.x, y: p.y });
+        const maxTrail = p.isCannon ? 9 : (p.vfx === "fire" || p.vfx === "pierce" ? 8 : 6);
+        if (p.trail.length > maxTrail) p.trail.shift();
+
         if (p.isCannon) {
           p.t += dt / p.dur;
           const u = Math.min(1, p.t);
-          p.x = p.sx + (p.tx - p.sx) * u;
-          p.y = p.sy + (p.ty - p.sy) * u - Math.sin(u * Math.PI) * 78;
+          p.gx = p.sx + (p.tx - p.sx) * u;
+          p.gy = p.sy + (p.ty - p.sy) * u;
+          p.x = p.gx;
+          p.y = p.gy - Math.sin(u * Math.PI) * 82;
+          // Emit flight smoke / molten sparks along parabolic arc
+          if (Math.random() < 0.45) {
+            const smokeCol = p.classId === "lava_cannon" ? "#fb923c" : p.shells && p.shells.includes("emp_shell") ? "#22d3ee" : "rgba(148,163,184,0.65)";
+            const st = p.classId === "lava_cannon" ? "ember" : "smoke";
+            this.burstParticles(p.x, p.y, smokeCol, 1, st);
+          }
           if (p.t >= 1) {
             this.detonateCannon(p);
             this.projectiles.splice(i, 1);
@@ -1009,7 +1087,13 @@
           const dx = p.tx - p.x;
           const dy = p.ty - p.y;
           const d = Math.hypot(dx, dy);
+          p.angle = Math.atan2(dy, dx);
           const step = p.speed * dt;
+          if (p.vfx === "fire" && Math.random() < 0.45) {
+            this.burstParticles(p.x, p.y, "#fb923c", 1, "ember");
+          } else if (p.vfx === "ice" && Math.random() < 0.32) {
+            this.burstParticles(p.x, p.y, "#7dd3fc", 1, "shard");
+          }
           if (d <= step + 8) {
             if (target) {
               this.applyDamage(target, p.kind, {
@@ -1076,7 +1160,9 @@
             }
             this.applyDamage(foe, "shot", { rawDmg: s.dmg, dmgType: "physical" });
             if (s.lifesteal > 0) s.hp = Math.min(s.maxHp, s.hp + s.lifesteal);
-            this.burstParticles((s.x + foe.x) / 2, (s.y + foe.y) / 2, s.color, 5);
+            const slashAng = Math.atan2(foe.y - s.y, foe.x - s.x);
+            this.spawnSlash((s.x + foe.x) * 0.5, (s.y + foe.y) * 0.5, slashAng, s.empHit ? "#22d3ee" : s.color);
+            this.burstParticles((s.x + foe.x) / 2, (s.y + foe.y) / 2, s.empHit ? "#22d3ee" : s.color, 6, "spark");
           }
         }
       }
@@ -1094,8 +1180,12 @@
             pad.tower.respawnTimers[s.slotIdx] = resp;
             if (s.martyr) {
               this.traceSkill(pad, "vanguard_barracks");
-              this.spawnRing(s.x, s.y, "#fb923c", 92);
-              this.burstParticles(s.x, s.y, "#fb923c", 20);
+              this.spawnRing(s.x, s.y, "#fb923c", 96, "martyr");
+              this.spawnRing(s.x, s.y, "#fef08a", 62, "normal");
+              this.burstParticles(s.x, s.y, "#fb923c", 18, "ember");
+              this.burstParticles(s.x, s.y, "#fde047", 12, "spark");
+              this.spawnFloatText(s.x, s.y, "💥自爆!", "#fb923c", 13);
+              this.shake = Math.max(this.shake, 5.5);
               const blastCap = getBal("vanguardBlastMaxTargets", 4);
               const victims = this.enemies
                 .filter((e) => e.alive && dist(s.x, s.y, e.x, e.y) <= 92)
@@ -1256,7 +1346,12 @@
         this.traceFire(pad, t.classId, usedIdx);
         this.traceSkill(pad, t.classId);
         window.TacAudio.shot("sniper");
-        this.beams.push({ x1: pad.x, y1: pad.y, x2: tgt.x, y2: tgt.y, color: chipId === "emp" ? "#22d3ee" : "#f43f5e", life: 0.22, maxLife: 0.22 });
+        const beamCol = chipId === "emp" ? "#22d3ee" : "#f43f5e";
+        const mx = pad.x + Math.cos(t.angle) * 22;
+        const my = pad.y + Math.sin(t.angle) * 22;
+        this.spawnMuzzle(mx, my, t.angle, beamCol, 22);
+        this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
+        this.spawnRing(tgt.x, tgt.y, beamCol, 34, chipId === "emp" ? "emp_hex" : "normal");
 
         if (chipId === "emp") {
           this.applyDamage(tgt, "emp");
@@ -1336,12 +1431,22 @@
         : applyStun ? "#facc15"
         : applyBleed ? "#fb7185"
         : window.CLASS_SCHEMAS[t.classId].color;
+      const sx = pad.x + Math.cos(t.angle) * 16;
+      const sy = pad.y + Math.sin(t.angle) * 16;
+      this.spawnMuzzle(sx, sy, t.angle, col, 12);
+      const vfx =
+        kind === "emp" ? "emp"
+        : applyStun ? "stun"
+        : applyBleed ? "pierce"
+        : t.classId === "rapid_archer" ? "rapid"
+        : "arrow";
       this.projectiles.push({
-        x: pad.x + Math.cos(t.angle) * 16,
-        y: pad.y + Math.sin(t.angle) * 16,
+        x: sx, y: sy,
         tx: tgt.x, ty: tgt.y,
         targetId: tgt.id,
+        angle: t.angle,
         kind,
+        vfx,
         dmgType: "physical",
         dmgMul,
         applyStun,
@@ -1350,6 +1455,7 @@
         applyBleed,
         speed: 640,
         color: col,
+        trail: [{ x: sx, y: sy }],
       });
     }
 
@@ -1385,17 +1491,24 @@
 
       if (isFire || isIce) this.traceSkill(pad, t.classId);
 
+      const orbCol = chipId === "emp" ? "#22d3ee" : sch.color;
+      const mx = pad.x + Math.cos(t.angle) * 14;
+      const my = pad.y + Math.sin(t.angle) * 14;
+      this.spawnMuzzle(mx, my, t.angle, orbCol, 15);
       this.projectiles.push({
-        x: pad.x, y: pad.y,
+        x: mx, y: my,
         tx: tgt.x, ty: tgt.y,
         targetId: tgt.id,
+        angle: t.angle,
         kind: chipId,
+        vfx: chipId === "emp" ? "emp" : isFire ? "fire" : isIce ? "ice" : isLit ? "lightning" : "arcane",
         dmgType: "magic",
         dmgMul: isLit ? 1.2 : isFire ? 1.24 : isIce ? 0.72 : 1.1,
         applyBurn: isFire && chipId !== "emp",
         frostChill: isIce && chipId !== "emp",
         speed: 550,
-        color: chipId === "emp" ? "#22d3ee" : sch.color,
+        color: orbCol,
+        trail: [{ x: mx, y: my }],
       });
       window.TacAudio.shot(isFire ? "fire" : "ice");
 
@@ -1410,13 +1523,15 @@
           let prevX = pad.x, prevY = pad.y;
           const chainDmg = getBal("lightningChainDmg", 46);
           for (const e of targets) {
-            this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", life: 0.25, maxLife: 0.25 });
+            this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", kind: "lightning", seed: Math.random() * 1000, life: 0.28, maxLife: 0.28 });
+            this.burstParticles(e.x, e.y, "#e879f9", 7, "spark");
             this.applyDamage(e, "arcane", { rawDmg: chainDmg, dmgType: "magic" });
             prevX = e.x; prevY = e.y;
           }
         } else if (isIce) {
           this.traceSkill(pad, t.classId);
-          this.spawnRing(pad.x, pad.y, "#38bdf8", range * 0.92);
+          this.spawnRing(pad.x, pad.y, "#38bdf8", range * 0.92, "frost");
+          this.burstParticles(pad.x, pad.y, "#7dd3fc", 14, "shard");
           const iceTargets = this.enemies
             .filter((e) => e.alive && dist(pad.x, pad.y, e.x, e.y) <= range * 0.92)
             .sort((a, b) => b.progress - a.progress)
@@ -1469,18 +1584,24 @@
       t.recoil = 9;
       this.traceFire(pad, t.classId, 0);
       window.TacAudio.shot("fire");
+      const mx = pad.x + Math.cos(t.angle) * 20;
+      const my = pad.y + Math.sin(t.angle) * 20;
+      this.spawnMuzzle(mx, my, t.angle, sch.color, 20);
+      this.burstParticles(mx, my, "rgba(203,213,225,0.65)", 5, "smoke");
 
       this.projectiles.push({
         isCannon: true,
         classId: t.classId,
         pad,
-        sx: pad.x, sy: pad.y,
-        x: pad.x, y: pad.y,
+        sx: mx, sy: my,
+        x: mx, y: my,
+        gx: mx, gy: my,
         tx: tgt.x, ty: tgt.y,
         t: 0,
         dur: 0.5,
         shells,
         color: sch.color,
+        trail: [{ x: mx, y: my }],
       });
     }
 
@@ -1488,11 +1609,14 @@
       const isLava = p.classId === "lava_cannon";
       const isQuake = p.classId === "quake_cannon";
       const isCluster = p.classId === "cluster_cannon";
+      const hasEmpShell = !!(p.shells && p.shells.includes("emp_shell"));
       const blastR = isQuake ? 90 : 82;
 
-      this.spawnRing(p.tx, p.ty, p.color, blastR);
-      this.burstParticles(p.tx, p.ty, p.color, 20);
-      this.shake = Math.max(this.shake, 5);
+      this.spawnRing(p.tx, p.ty, p.color, blastR, isQuake ? "quake" : "normal");
+      if (hasEmpShell) this.spawnRing(p.tx, p.ty, "#22d3ee", blastR * 0.92, "emp_hex");
+      this.burstParticles(p.tx, p.ty, isLava ? "#fb923c" : p.color, 18, isLava ? "ember" : "spark");
+      this.burstParticles(p.tx, p.ty, "rgba(148,163,184,0.55)", 7, "smoke");
+      this.shake = Math.max(this.shake, isQuake ? 7 : 5);
       window.TacAudio.kill();
 
       const applyWave = (mult = 1) => {
@@ -1518,14 +1642,22 @@
       applyWave(isLava ? getBal("lavaImpactMul", 0.8) : 1);
       if (isCluster) {
         if (p.pad) this.traceSkill(p.pad, "cluster_cannon");
-        this.spawnRing(p.tx, p.ty, "#fde047", blastR * 0.85);
+        this.spawnRing(p.tx, p.ty, "#fde047", blastR * 0.85, "normal");
+        for (let k = 0; k < 3; k++) {
+          const ang = (k / 3) * Math.PI * 2 + 0.4;
+          const bx = p.tx + Math.cos(ang) * 34;
+          const by = p.ty + Math.sin(ang) * 34;
+          this.spawnRing(bx, by, "#fbbf24", 42, "normal");
+          this.burstParticles(bx, by, "#fde047", 9, "spark");
+        }
         applyWave(getBal("clusterBonusMul", 0.68));
       } else if (isLava) {
         if (p.pad) this.traceSkill(p.pad, "lava_cannon");
-        this.groundZones.push({ x: p.tx, y: p.ty, r: 64, life: 3.1, tick: 0.3 });
+        this.groundZones.push({ x: p.tx, y: p.ty, r: 64, life: 3.1, maxLife: 3.1, tick: 0.3, seed: Math.random() * 10 });
       } else if (isQuake) {
         if (p.pad) this.traceSkill(p.pad, "quake_cannon");
-        this.spawnRing(p.tx, p.ty, "#facc15", blastR + 8);
+        this.spawnRing(p.tx, p.ty, "#facc15", blastR + 12, "quake");
+        this.burstParticles(p.tx, p.ty, "#fde047", 14, "shard");
       }
     }
 
@@ -1540,17 +1672,46 @@
 
       this.drawPaths(ctx);
 
-      // LavaCannon pools
+      // LavaCannon Volcanic Magma Crater Pools (multi-layer molten glow + animated magma cracks!)
       for (const z of this.groundZones) {
+        const fade = Math.min(1, z.life * 0.9);
+        const pulse = 0.85 + 0.15 * Math.sin(this.time * 7 + (z.seed || 0));
         ctx.save();
-        ctx.globalAlpha = Math.min(0.45, z.life * 0.25);
-        ctx.fillStyle = "#ef4444";
+        ctx.globalAlpha = fade * 0.82;
+        const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
+        grad.addColorStop(0, "rgba(254, 240, 138, 0.78)");
+        grad.addColorStop(0.35, "rgba(249, 115, 22, 0.56)");
+        grad.addColorStop(0.75, "rgba(220, 38, 38, 0.36)");
+        grad.addColorStop(1, "rgba(24, 9, 9, 0)");
+        ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "#fde047";
+
+        // Scorched outer dashed magma rim
+        ctx.strokeStyle = `rgba(251, 146, 60, ${0.55 * pulse})`;
         ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r * 0.9, this.time * 0.6, this.time * 0.6 + Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing volcanic fissure cracks inside crater
+        ctx.strokeStyle = `rgba(254, 240, 138, ${0.62 * pulse})`;
+        ctx.lineWidth = 1.6;
+        const baseA = z.seed || 0;
+        for (let k = 0; k < 5; k++) {
+          const a = baseA + (k / 5) * Math.PI * 2;
+          const r1 = z.r * 0.16;
+          const r2 = z.r * 0.52;
+          const r3 = z.r * 0.78;
+          ctx.beginPath();
+          ctx.moveTo(z.x + Math.cos(a) * r1, z.y + Math.sin(a) * r1);
+          ctx.lineTo(z.x + Math.cos(a + 0.18) * r2, z.y + Math.sin(a + 0.18) * r2);
+          ctx.lineTo(z.x + Math.cos(a - 0.12) * r3, z.y + Math.sin(a - 0.12) * r3);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -1609,53 +1770,421 @@
       for (const s of this.soldiers) this.drawSoldier(ctx, s);
       for (const e of this.enemies) this.drawEnemy(ctx, e);
 
-      // Beams
-      for (const b of this.beams) {
+      // Muzzle Flashes (additive bloom at barrel tip)
+      if (this.muzzles.length > 0) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
-        ctx.strokeStyle = b.color;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(b.x1, b.y1);
-        ctx.lineTo(b.x2, b.y2);
-        ctx.stroke();
-        ctx.strokeStyle = "#fff";
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+        ctx.globalCompositeOperation = "lighter";
+        for (const m of this.muzzles) {
+          const a = Math.max(0, m.life / m.maxLife);
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate(m.angle);
+          ctx.globalAlpha = a * 0.9;
+          const len = m.size * (0.7 + (1 - a) * 0.6);
+          const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, len);
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.4, m.color);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(len * 0.3, 0, len * 0.75, len * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.restore();
       }
 
-      // Projectiles
+      // Soldier Melee Sword Slash Arcs
+      if (this.slashes.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const sl of this.slashes) {
+          const a = Math.max(0, sl.life / sl.maxLife);
+          ctx.save();
+          ctx.translate(sl.x, sl.y);
+          ctx.rotate(sl.angle);
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = sl.color;
+          ctx.lineWidth = 4.5 * a + 1;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, -0.95, 0.95);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.6 * a;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, -0.8, 0.8);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Beams (Procedural Jagged Chain Lightning + Railgun Shock-Ring Laser!)
+      if (this.beams.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const b of this.beams) {
+          const a = Math.max(0, b.life / b.maxLife);
+          ctx.save();
+          ctx.globalAlpha = a;
+          if (b.kind === "lightning") {
+            const segs = 7;
+            const dx = b.x2 - b.x1;
+            const dy = b.y2 - b.y1;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const nx = -dy / len;
+            const ny = dx / len;
+            const pts = [{ x: b.x1, y: b.y1 }];
+            for (let s = 1; s < segs; s++) {
+              const t = s / segs;
+              const jig = Math.sin((b.seed || 1) + s * 19.7 + this.time * 42) * 14;
+              pts.push({ x: b.x1 + dx * t + nx * jig, y: b.y1 + dy * t + ny * jig });
+            }
+            pts.push({ x: b.x2, y: b.y2 });
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.shadowColor = b.color;
+            ctx.shadowBlur = 14;
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 5 * a + 1.5;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+            ctx.stroke();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.8 * a + 0.5;
+            ctx.stroke();
+            // Secondary electric branch fork
+            const mid = pts[3];
+            ctx.globalAlpha = a * 0.6;
+            ctx.strokeStyle = "#e879f9";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(mid.x, mid.y);
+            ctx.lineTo(mid.x + nx * 18 + dx * 0.08, mid.y + ny * 18 + dy * 0.08);
+            ctx.stroke();
+          } else if (b.kind === "railgun") {
+            const dx = b.x2 - b.x1;
+            const dy = b.y2 - b.y1;
+            const ang = Math.atan2(dy, dx);
+            ctx.shadowColor = b.color;
+            ctx.shadowBlur = 16;
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 6.5 * a + 1.5;
+            ctx.beginPath();
+            ctx.moveTo(b.x1, b.y1);
+            ctx.lineTo(b.x2, b.y2);
+            ctx.stroke();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2.4 * a;
+            ctx.stroke();
+            // 3 perpendicular electromagnetic shock-rings along the railgun trajectory
+            for (const frac of [0.22, 0.52, 0.8]) {
+              const rx = b.x1 + dx * frac;
+              const ry = b.y1 + dy * frac;
+              const rad = (1 - a) * 16 + 5;
+              ctx.save();
+              ctx.translate(rx, ry);
+              ctx.rotate(ang);
+              ctx.strokeStyle = b.color;
+              ctx.lineWidth = 1.8 * a;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, rad * 0.35, rad, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+          } else {
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(b.x1, b.y1);
+            ctx.lineTo(b.x2, b.y2);
+            ctx.stroke();
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Projectiles (Distinct Signature Silhouettes + Luminous Trails + Cannon 3D Ground Shadows!)
       for (const p of this.projectiles) {
         ctx.save();
-        ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.isCannon ? 7.5 : 4.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.isCannon ? 3 : 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        // Cannon Ground Shadow underneath parabolic arc (instant 3D height cue!)
+        if (p.isCannon && typeof p.gx === "number") {
+          const alt = Math.max(0, p.gy - p.y);
+          const sScale = Math.max(0.45, 1 - alt / 160);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+          ctx.beginPath();
+          ctx.ellipse(p.gx, p.gy + 4, 10 * sScale, 4.5 * sScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tapered glowing motion trail
+        if (p.trail && p.trail.length >= 2) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let ti = 1; ti < p.trail.length; ti++) {
+            const frac = ti / p.trail.length;
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = frac * 0.65;
+            ctx.lineWidth = (p.isCannon ? 5.5 : p.vfx === "fire" ? 5 : 3.2) * frac;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(p.trail[ti - 1].x, p.trail[ti - 1].y);
+            ctx.lineTo(p.trail[ti].x, p.trail[ti].y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.translate(p.x, p.y);
+        if (p.isCannon) {
+          // Artillery Warhead (glowing molten/gold/EMP bomb shell)
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = "#1e293b";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.fillStyle = p.shells && p.shells.includes("emp_shell") ? "#22d3ee" : "#fef08a";
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.vfx === "emp") {
+          // Spinning Cyan EMP Electric Pulse Orb
+          ctx.globalCompositeOperation = "lighter";
+          ctx.shadowColor = "#22d3ee";
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 2;
+          ctx.rotate(this.time * 14);
+          ctx.beginPath();
+          ctx.arc(0, 0, 6.2, 0, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, 6.2, Math.PI, Math.PI * 2.1);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.vfx === "fire") {
+          // Blazing Fireball (white-hot core + gold + crimson corona)
+          ctx.globalCompositeOperation = "lighter";
+          ctx.rotate(p.angle || 0);
+          ctx.shadowColor = "#f97316";
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath();
+          ctx.ellipse(-2, 0, 9.5, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#facc15";
+          ctx.beginPath();
+          ctx.arc(1, 0, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(2.5, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.vfx === "ice") {
+          // Crystalline 6-Point Frost Spear
+          ctx.globalCompositeOperation = "lighter";
+          ctx.rotate(p.angle || 0);
+          ctx.shadowColor = "#38bdf8";
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = "#bae6fd";
+          ctx.beginPath();
+          ctx.moveTo(10, 0);
+          ctx.lineTo(0, -4.5);
+          ctx.lineTo(-8, 0);
+          ctx.lineTo(0, 4.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (p.vfx === "arcane" || p.vfx === "lightning") {
+          // Arcane / Lightning Pulsing Rune Orb
+          ctx.globalCompositeOperation = "lighter";
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.rotate(this.time * 9);
+          ctx.strokeStyle = "#e9d5ff";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(-5, -5, 10, 10);
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Aerodynamic Glowing Energy Arrow / Pierce Lance / Stun Bolt
+          ctx.globalCompositeOperation = "lighter";
+          ctx.rotate(p.angle || 0);
+          const len = p.vfx === "pierce" ? 14 : p.vfx === "stun" ? 12 : 10;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.vfx === "pierce" ? 3.2 : 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-len, 0);
+          ctx.lineTo(len * 0.8, 0);
+          ctx.stroke();
+          // Arrowhead chevron
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(len * 0.95, 0);
+          ctx.lineTo(len * 0.15, -3.6);
+          ctx.lineTo(len * 0.35, 0);
+          ctx.lineTo(len * 0.15, 3.6);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
       }
 
+      // Shockwave Rings (Normal / EMP Hex Shatter / Frost Snowflake Nova / Quake Fissures / Martyr Blast!)
       for (const r of this.rings) {
+        const a = Math.max(0, r.life / r.maxLife);
         ctx.save();
-        ctx.globalAlpha = Math.max(0, r.life / r.maxLife);
-        ctx.strokeStyle = r.color;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = a;
+        if (r.kind === "emp_hex") {
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 3 * a + 1;
+          drawHex(ctx, r.x, r.y, r.r);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.2;
+          drawHex(ctx, r.x, r.y, r.r * 0.78);
+          ctx.stroke();
+        } else if (r.kind === "frost") {
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 2.8 * a + 1;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+          // 6 rotating snowflake crystal spokes
+          ctx.strokeStyle = "#bae6fd";
+          ctx.lineWidth = 1.8 * a;
+          const rot = this.time * 2;
+          for (let k = 0; k < 6; k++) {
+            const ang = rot + (k / 6) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(r.x + Math.cos(ang) * (r.r * 0.3), r.y + Math.sin(ang) * (r.r * 0.3));
+            ctx.lineTo(r.x + Math.cos(ang) * r.r, r.y + Math.sin(ang) * r.r);
+            ctx.stroke();
+          }
+        } else if (r.kind === "quake") {
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 4 * a + 1;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#fb923c";
+          ctx.lineWidth = 2 * a;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          // 8 radial seismic ground fissures
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 1.8 * a;
+          for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2 + 0.25;
+            ctx.beginPath();
+            ctx.moveTo(r.x + Math.cos(ang) * (r.r * 0.22), r.y + Math.sin(ang) * (r.r * 0.22));
+            ctx.lineTo(r.x + Math.cos(ang + 0.08) * (r.r * 0.62), r.y + Math.sin(ang + 0.08) * (r.r * 0.62));
+            ctx.lineTo(r.x + Math.cos(ang - 0.06) * (r.r * 0.96), r.y + Math.sin(ang - 0.06) * (r.r * 0.96));
+            ctx.stroke();
+          }
+        } else if (r.kind === "martyr") {
+          const grad = ctx.createRadialGradient(r.x, r.y, 4, r.x, r.y, r.r);
+          grad.addColorStop(0, "rgba(254, 240, 138, 0.55)");
+          grad.addColorStop(0.6, "rgba(251, 146, 60, 0.32)");
+          grad.addColorStop(1, "rgba(251, 146, 60, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fb923c";
+          ctx.lineWidth = 3.6 * a + 1;
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = r.color;
+          ctx.lineWidth = 2.6 * a + 0.8;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
+
+      // Particles (Sparks, Embers, Frost Shards, Artillery Smoke!)
       for (const pt of this.particles) {
+        const a = Math.max(0, pt.life / pt.maxLife);
         ctx.save();
-        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        if (pt.style === "smoke") {
+          ctx.globalAlpha = a * 0.42;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = a;
+          if (pt.style === "shard") {
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(pt.rot || 0);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -pt.size * 1.4);
+            ctx.lineTo(pt.size * 0.75, 0);
+            ctx.lineTo(0, pt.size * 1.4);
+            ctx.lineTo(-pt.size * 0.75, 0);
+            ctx.closePath();
+            ctx.fill();
+          } else if (pt.style === "ember") {
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size * (0.5 + a * 0.6), 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Elongated glowing spark streak
+            ctx.strokeStyle = pt.color;
+            ctx.lineWidth = Math.max(1.4, pt.size * 0.75);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(pt.x, pt.y);
+            ctx.lineTo(pt.x - pt.vx * 0.045, pt.y - pt.vy * 0.045);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Floating Tactical Combat Popups (⚡破盾 -35, 🎯-68, 💫STUN, 💥自爆!)
+      if (this.floatTexts.length > 0) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const ft of this.floatTexts) {
+          const a = Math.min(1, (ft.life / ft.maxLife) * 1.6);
+          ctx.globalAlpha = Math.max(0, a);
+          ctx.font = `900 ${ft.size}px "JetBrains Mono", "Segoe UI", "Microsoft YaHei", sans-serif`;
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = "rgba(4, 7, 14, 0.92)";
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
         ctx.restore();
       }
 
