@@ -1,6 +1,7 @@
 /* CODE: PROTOCOL — 交互式 Python IDE 塔防主控（Character -> 4大类 -> 13子类 · 全7关 · 实时代码执行追踪 · 双人联机） */
 (function () {
   const STORAGE_KEY = "code_protocol_cleared_v7";
+  const ENDLESS_KEY = "code_protocol_endless_best_v1";
   const $ = (s) => document.querySelector(s);
 
   function getBaseFamily(classId) {
@@ -15,6 +16,19 @@
     cannon: `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/></svg>`,
   };
 
+  const CHIP_SVG = {
+    emp: `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor" opacity="0.25"/><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    if_emp: `<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+    if_emp_arc: `<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+    shot: `<svg class="ui-ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>`,
+    arcane: `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9 12 2"/></svg>`,
+    shell: `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="13" r="6"/><path d="M12 7V3"/><path d="M15 4l3-1"/></svg>`,
+    emp_shell: `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><polygon points="13 6 8 13 12 13 11 18 16 11 12 11 13 6"/></svg>`,
+    gear_shield: `<svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    gear_blade: `<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/></svg>`,
+    gear_emp: `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  };
+
   const SFX_ON_SVG = `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
   const SFX_OFF_SVG = `<svg class="ui-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
 
@@ -22,6 +36,8 @@
     constructor() {
       this.stages = window.STAGES;
       this.cleared = this.loadCleared();
+      this.bestEndlessWave = this.loadEndlessBest();
+      this.roguePicks = [];
       this.seenTips = new Set();
       this.stageIdx = 0;
       this.stage = null;
@@ -119,6 +135,18 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(this.cleared))); } catch {}
     }
 
+    loadEndlessBest() {
+      try { return Math.max(0, Number(localStorage.getItem(ENDLESS_KEY) || 0) || 0); }
+      catch { return 0; }
+    }
+
+    saveEndlessBest(w) {
+      if (w > this.bestEndlessWave) {
+        this.bestEndlessWave = w;
+        try { localStorage.setItem(ENDLESS_KEY, String(w)); } catch {}
+      }
+    }
+
     loadViewMode() {
       try {
         const v = localStorage.getItem("code_protocol_view_mode_v2");
@@ -198,6 +226,16 @@
         $("#title-overlay").classList.remove("active");
         this.loadStage(0, true);
       });
+
+      const endlessBtn = $("#btn-play-endless");
+      if (endlessBtn) {
+        endlessBtn.addEventListener("click", () => {
+          window.TacAudio.deploy();
+          $("#title-overlay").classList.remove("active");
+          const eIdx = this.stages.findIndex((s) => s.isEndless);
+          this.loadStage(eIdx >= 0 ? eIdx : this.stages.length - 1, true);
+        });
+      }
 
       $("#btn-open-mv-title").addEventListener("click", () => {
         window.TacAudio.snap();
@@ -735,18 +773,43 @@
       return (this.classes[fam] && this.classes[fam].primary) || [];
     }
 
+    getEffectiveTargetMode(classId) {
+      if (this.classes[classId] && this.classes[classId].targetMode) {
+        return this.classes[classId].targetMode;
+      }
+      const fam = getBaseFamily(classId);
+      if (this.classes[fam] && this.classes[fam].targetMode) {
+        return this.classes[fam].targetMode;
+      }
+      if (classId === "sniper_archer") return "strongest";
+      if (fam === "cannon") return "first";
+      return "first";
+    }
+
+    setTargetMode(classId, mode) {
+      if (this.isLocked()) return;
+      if (!this.classes[classId]) return;
+      this.classes[classId].targetMode = mode;
+      window.TacAudio.snap();
+      this.syncEngine(classId);
+      this.renderBlueprint();
+    }
+
     enableSubclassOverride(subId) {
       if (this.isLocked()) return;
       const sch = window.CLASS_SCHEMAS[subId];
       if (!sch || !sch.parent) return;
-      const baseSlots = (this.classes[sch.parent] && this.classes[sch.parent].primary) || [];
-      this.classes[subId] = { primary: [...baseSlots] };
+      const baseCfg = this.classes[sch.parent] || { primary: [] };
+      this.classes[subId] = {
+        primary: [...(baseCfg.primary || [])],
+        targetMode: subId === "sniper_archer" ? "strongest" : (baseCfg.targetMode || "first"),
+      };
       window.TacAudio.snap();
       this.syncEngine(subId);
       this.renderTree();
       this.renderBlueprint();
       this.renderPalette();
-      this.showPingToast(`✂️ 已重写 ${sch.cn} 的 on_fire()！现在可单独配芯片，不再受父类影响`);
+      this.showPingToast(`已重写 ${sch.cn} 的 on_fire()！现在可单独配芯片与寻敌策略`);
     }
 
     revertSubclassOverride(subId) {
@@ -820,6 +883,8 @@
     renderTitlePicker() {
       const mvBtn = $("#btn-open-mv-title");
       if (mvBtn) mvBtn.classList.toggle("hidden", !this.cleared.has(7));
+      const eLbl = $("#title-endless-lbl");
+      if (eLbl) eLbl.textContent = this.bestEndlessWave > 0 ? `无尽肉鸽 · 最高 W${this.bestEndlessWave}` : "无尽肉鸽 · PROTOCOL ∞";
       const box = $("#title-stage-grid");
       box.innerHTML = this.stages
         .map(
@@ -872,6 +937,11 @@
       this.hideNeko();
       this.stageIdx = idx;
       this.stage = this.stages[idx];
+      if (this.stage.isEndless && window.generateEndlessWave) {
+        this.stage.waves = [window.generateEndlessWave(0), window.generateEndlessWave(1)];
+      }
+      this.roguePicks = [];
+      $("#rogue-draft-overlay").classList.remove("active");
       this.gold = this.stage.startGold || 0;
       this.waveIdx = 0;
       this.rewindsLeft = this.maxRewinds;
@@ -910,6 +980,7 @@
 
       this.updateCoreHud(this.stage.coreHp, this.stage.coreHp);
       this.updateRewindHud();
+      this.renderRogueHud();
       this.updateWaveHud();
       this.updateGoldHud();
       this.updateBattleLockUI();
@@ -940,6 +1011,10 @@
     /* ===== Escalating Wave Stipend & Missing-EMP Shield Alert Helpers ===== */
     getWaveStipend(clearedWaveIdx, isCoop = this.coop.active) {
       if (!this.stage || !this.stage.hasEconomy) return 0;
+      if (this.stage.isEndless) {
+        const raw = 125 + clearedWaveIdx * 18;
+        return isCoop ? Math.round(raw * 0.72) : raw;
+      }
       let raw = this.stage.waveStipend || 0;
       if (Array.isArray(this.stage.waveStipends) && this.stage.waveStipends[clearedWaveIdx] != null) {
         raw = this.stage.waveStipends[clearedWaveIdx];
@@ -950,7 +1025,7 @@
     updateStipendHud() {
       const el = $("#hud-stipend");
       if (!el || !this.stage || !this.stage.hasEconomy) return;
-      if (this.waveIdx >= this.stage.waves.length - 1) {
+      if (!this.stage.isEndless && this.waveIdx >= this.stage.waves.length - 1) {
         el.textContent = "最终波";
       } else {
         const nextAmt = this.getWaveStipend(this.waveIdx);
@@ -958,16 +1033,77 @@
       }
     }
 
-    waveHasShieldedEnemies(wIdx) {
-      if (!this.stage || !this.stage.waves[wIdx]) return false;
-      return this.stage.waves[wIdx].spawns.some((sp) => {
-        const et = window.ENEMY_TYPES[sp.type];
-        return et && (et.shield || 0) > 0;
+    renderRogueHud() {
+      const bar = $("#rogue-hud-bar");
+      if (!bar) return;
+      const isEnd = !!(this.stage && this.stage.isEndless);
+      bar.classList.toggle("hidden", !isEnd);
+      if (!isEnd) return;
+      const bestEl = $("#rogue-best-tag");
+      if (bestEl) bestEl.textContent = `🏆 最高 WAVE ${this.bestEndlessWave}`;
+      const list = $("#rogue-active-list");
+      if (list) {
+        list.innerHTML = this.roguePicks.length === 0
+          ? `<span class="mono-dim">守住第 1 波解锁「肉鸽三选一」OOP 协议强化...</span>`
+          : this.roguePicks.map((p) => `<span class="rogue-pill" title="${p.desc}">${p.code}</span>`).join("");
+      }
+    }
+
+    openRogueDraft(clearedWaveNum) {
+      const pool = (window.ROGUELIKE_AUGMENTS || []).slice();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const choices = pool.slice(0, 3);
+      $("#rogue-draft-sub").textContent = `已守住第 ${clearedWaveNum} 波 · 选择 1 项 OOP 协议注入系统`;
+      const grid = $("#rogue-draft-grid");
+      grid.innerHTML = choices
+        .map((aug, i) => `
+          <button class="rogue-pick-btn" data-aug="${i}">
+            <span class="rp-tag">${aug.tag}</span>
+            <span class="rp-code" style="color:${aug.accent}">${aug.code}</span>
+            <span class="rp-name">${aug.name}</span>
+            <span class="rp-desc">${aug.desc}</span>
+            <span class="rp-cta">▶ 注入协议</span>
+          </button>`)
+        .join("");
+      grid.querySelectorAll("[data-aug]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const aug = choices[Number(btn.dataset.aug)];
+          if (!aug) return;
+          window.TacAudio.upgradePulse();
+          aug.apply(this.engine.rogueBuffs, {
+            grantSupply: (goldAmt, hpAmt) => {
+              this.addGold(goldAmt);
+              this.engine.coreHp = Math.min(this.engine.maxCoreHp + 2, this.engine.coreHp + hpAmt);
+              this.updateCoreHud(this.engine.coreHp, this.engine.maxCoreHp);
+            },
+          });
+          this.roguePicks.push(aug);
+          // Refresh barracks soldiers if Barracks HP augment was picked
+          if (aug.id === "buff_barracks") {
+            this.engine.pads.forEach((p) => {
+              if (p.tower && getBaseFamily(p.tower.classId) === "barracks") {
+                this.engine.respawnAllSoldiersForPad(p);
+              }
+            });
+          }
+          $("#rogue-draft-overlay").classList.remove("active");
+          this.renderRogueHud();
+          this.showPingToast(`已注入协议：${aug.code}（${aug.name}）`);
+          if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
+            this.startPrepTimer(this.stage.prepSeconds);
+          } else {
+            this.updateStartWaveBtn();
+          }
+        });
       });
+      $("#rogue-draft-overlay").classList.add("active");
     }
 
     hasAnyEmpEquipped() {
-      const empChips = new Set(["emp", "emp_shell", "gear_emp"]);
+      const empChips = new Set(["emp", "if_emp", "if_emp_arc", "emp_shell", "gear_emp"]);
       const myPads = this.engine.pads.filter((p) => p.tower && (!this.coop.active || p.owner === this.coop.role));
       for (const p of myPads) {
         const slots = this.getEffectiveSlots(p.tower.classId);
@@ -1240,7 +1376,10 @@
       if (!this.hasMultiWaveRewind()) return;
       const clonedClasses = {};
       for (const k of Object.keys(this.classes)) {
-        clonedClasses[k] = { primary: [...this.classes[k].primary] };
+        clonedClasses[k] = {
+          primary: [...this.classes[k].primary],
+          ...(this.classes[k].targetMode ? { targetMode: this.classes[k].targetMode } : {}),
+        };
       }
       this.waveStartSnapshot = {
         waveIdx: this.waveIdx,
@@ -1387,8 +1526,18 @@
       if (window.TacAudio && window.TacAudio.bgm) window.TacAudio.bgm.resumeAfterMv();
     }
 
+    waveHasShieldedEnemies(wIdx) {
+      if (!this.stage || !this.stage.waves[wIdx]) return false;
+      return this.stage.waves[wIdx].spawns.some((sp) => {
+        const et = window.ENEMY_TYPES[sp.type];
+        return et && (et.shield || 0) > 0;
+      });
+    }
+
     updateWaveHud() {
-      $("#hud-wave").textContent = `${this.waveIdx + 1}/${this.stage.waves.length}`;
+      $("#hud-wave").textContent = this.stage.isEndless
+        ? `∞ · W${this.waveIdx + 1}`
+        : `${this.waveIdx + 1}/${this.stage.waves.length}`;
       const radar = $("#wave-radar");
       const curWave = this.stage.waves[this.waveIdx];
       const nextWave = this.stage.waves[this.waveIdx + 1];
@@ -1507,6 +1656,13 @@
         this.runPrtsWaveScript(this.waveIdx);
         return;
       }
+      if (this.stage.isEndless) {
+        this.saveEndlessBest(clearedIdx + 1);
+        this.renderRogueHud();
+        this.renderTitlePicker();
+        this.openRogueDraft(clearedIdx + 1);
+        return;
+      }
       if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
         this.startPrepTimer(this.stage.prepSeconds);
       } else {
@@ -1605,6 +1761,11 @@
       const exactCount = this.engine.pads.filter((p) => p.tower && p.tower.classId === this.activeClassId).length;
       const famCount = this.engine.pads.filter((p) => p.tower && getBaseFamily(p.tower.classId) === baseId).length;
       const isMagic = sch.damageType === "magic";
+      const canSetTarget = this.stage && this.stage.id >= 3 && baseId !== "barracks" && (!parentSch || isOverridden);
+      const curTargetMode = this.getEffectiveTargetMode(this.activeClassId);
+      const targetOptsHtml = (window.TARGET_MODES || [])
+        .map((tm) => `<option value="${tm.id}" ${tm.id === curTargetMode ? "selected" : ""}>${this.viewMode === "card" ? tm.label : `${tm.code} (${tm.label})`}</option>`)
+        .join("");
 
       $("#bp-inst-badge").textContent = parentSch ? `本子类 ${exactCount} 座` : `家族共 ${famCount} 座`;
 
@@ -1628,7 +1789,7 @@
           const pills = activePrimary
             .map((cid) => {
               const c = cid && window.CHIPS[cid];
-              return c ? `<span class="super-pill">${c.ico} ${c.label}</span>` : `<span class="super-pill">—</span>`;
+              return c ? `<span class="super-pill">${CHIP_SVG[cid] || c.ico} ${c.label}</span>` : `<span class="super-pill">—</span>`;
             })
             .join("");
           fireContent = `
@@ -1636,12 +1797,12 @@
               <div class="super-mirror" style="margin-left:0;">${pills}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button class="btn-jump-parent" id="btn-jump-parent" data-parent="${parentSch.id}">↗ 改父类 ${parentSch.cn}</button>
-                <button class="btn-override" id="btn-enable-override" title="脱离父类，为本子类单独定制攻击循环 (Method Override)">✂️ 重写 on_fire()</button>
+                <button class="btn-override" id="btn-enable-override" title="脱离父类，为本子类单独定制攻击循环 (Method Override)">重写 on_fire()</button>
               </div>
             </div>`;
         } else {
           const revertHtml = parentSch && isOverridden
-            ? `<button class="btn-revert-super" id="btn-revert-override" title="取消重写，恢复自动同步父类">↩️ 恢复继承 ${parentSch.cn}</button>`
+            ? `<button class="btn-revert-super" id="btn-revert-override" title="取消重写，恢复自动同步父类">↩ 恢复继承 ${parentSch.cn}</button>`
             : "";
           fireContent = `
             <div class="cv-socket-row" id="cls-primary-row">
@@ -1649,6 +1810,13 @@
               ${revertHtml}
             </div>`;
         }
+
+        const targetBarHtml = canSetTarget
+          ? `<div class="cv-target-bar">
+              <span>寻敌策略 · target_mode</span>
+              <select id="bp-target-select" class="target-mode-select" title="编程切换该类炮台的优先锁定目标">${targetOptsHtml}</select>
+            </div>`
+          : "";
 
         const skillCardHtml = parentSch
           ? `<div class="cv-skill-card"><span class="cv-skill-ico">${sch.skillIco}</span><div class="cv-skill-info"><strong>${sch.skillName}</strong><small>${sch.skillDesc}</small></div></div>`
@@ -1662,20 +1830,24 @@
             <span class="cv-pill">射程 ${sch.range}</span>
             ${costBadge}
           </div>
+          ${targetBarHtml}
           <div class="cv-section" id="bp-line-fire">
             <div class="cv-sec-head">
-              <span class="cv-sec-title">🔫 攻击循环 · on_fire</span>
-              <span class="cv-sec-sub">${parentSch ? (isOverridden ? "✂️ 本子类独立配置（不再跟随父类）" : `自动同步父类 ${parentSch.cn}`) : sch.primaryMethod.hint}</span>
+              <span class="cv-sec-title">攻击循环 · on_fire</span>
+              <span class="cv-sec-sub">${parentSch ? (isOverridden ? "本子类独立配置（不再跟随父类）" : `自动同步父类 ${parentSch.cn}`) : sch.primaryMethod.hint}</span>
             </div>
             ${fireContent}
           </div>
           <div class="cv-section" id="bp-line-skill">
             <div class="cv-sec-head">
-              <span class="cv-sec-title">✨ 专属技能 · unique_skill</span>
+              <span class="cv-sec-title">专属技能 · unique_skill</span>
               <span class="cv-sec-sub">${parentSch ? "子类独有特技" : "基础类留空"}</span>
             </div>
             ${skillCardHtml}
           </div>`;
+
+        const tSel = body.querySelector("#bp-target-select");
+        if (tSel) tSel.addEventListener("change", () => this.setTargetMode(this.activeClassId, tSel.value));
 
         const jumpBtn = body.querySelector("#btn-jump-parent");
         if (jumpBtn) {
@@ -1728,14 +1900,23 @@
           <span class="code-txt">    damage_type = ${dmgSpan}  <span class="syn-cmt"># ${dmgCmt}</span></span>
         </div>`;
 
+      if (canSetTarget) {
+        html += `
+          <div class="code-line">
+            <span class="ln">04</span>
+            <span class="code-txt">    target_mode = <select id="bp-target-select" class="target-mode-select">${targetOptsHtml}</select>  <span class="syn-cmt"># 寻敌锁定策略</span></span>
+          </div>`;
+      }
+
+      const lnBase = canSetTarget ? 5 : 4;
       const fireHeadCmt = parentSch
         ? (isOverridden
-            ? `<span class="syn-cmt"># ✂️ Override: 覆盖父类方法</span> <button class="btn-revert-super" id="btn-revert-override">↩️ 恢复 super()</button>`
+            ? `<span class="syn-cmt"># Override: 覆盖父类方法</span> <button class="btn-revert-super" id="btn-revert-override">↩ 恢复 super()</button>`
             : `<span class="syn-cmt"># 继承父类循环指令</span>`)
         : `<span class="syn-cmt"># ${sch.primaryMethod.hint}</span>`;
       html += `
         <div class="code-line" id="bp-line-fire">
-          <span class="ln">04</span>
+          <span class="ln">${String(lnBase).padStart(2, "0")}</span>
           <span class="code-txt">    <span class="syn-kw">def</span> <span class="syn-fn">on_fire</span>(<span class="syn-self">self</span>):  ${fireHeadCmt}</span>
         </div>`;
 
@@ -1743,49 +1924,52 @@
         const pills = activePrimary
           .map((cid) => {
             const c = cid && window.CHIPS[cid];
-            return c ? `<span class="super-pill">${c.ico} ${c.code}</span>` : `<span class="super-pill">—</span>`;
+            return c ? `<span class="super-pill">${CHIP_SVG[cid] || c.ico} ${c.code}</span>` : `<span class="super-pill">—</span>`;
           })
           .join("");
         html += `
           <div class="code-line code-line-slots">
-            <span class="ln">05</span>
-            <span class="code-txt">        <span class="syn-kw">super</span>().<span class="syn-fn">on_fire</span>() <span class="super-mirror">${pills} <button class="btn-jump-parent" id="btn-jump-parent" data-parent="${parentSch.id}">↗ 改父类</button> <button class="btn-override" id="btn-enable-override" title="覆盖父类 on_fire()，为本子类单独写攻击循环">✂️ 重写 Override</button></span></span>
+            <span class="ln">${String(lnBase + 1).padStart(2, "0")}</span>
+            <span class="code-txt">        <span class="syn-kw">super</span>().<span class="syn-fn">on_fire</span>() <span class="super-mirror">${pills} <button class="btn-jump-parent" id="btn-jump-parent" data-parent="${parentSch.id}">↗ 改父类</button> <button class="btn-override" id="btn-enable-override" title="覆盖父类 on_fire()，为本子类单独写攻击循环">重写 Override</button></span></span>
           </div>`;
       } else {
         const socketsHtml = activePrimary.map((cid, i) => this.renderSocketHtml(cid, i, false)).join("");
         html += `
           <div class="code-line code-line-slots">
-            <span class="ln">05</span>
+            <span class="ln">${String(lnBase + 1).padStart(2, "0")}</span>
             <div class="inline-socket-row" id="cls-primary-row">${socketsHtml}</div>
           </div>`;
       }
 
-      const skillHeadCmt = parentSch ? `# ✨ 子类重写专属技能：${sch.skillName}` : `# 基础类留空，交给继承子类重写`;
+      const skillHeadCmt = parentSch ? `# 子类重写专属技能：${sch.skillName}` : `# 基础类留空，交给继承子类重写`;
       html += `
         <div class="code-line" id="bp-line-skill">
-          <span class="ln">06</span>
+          <span class="ln">${String(lnBase + 2).padStart(2, "0")}</span>
           <span class="code-txt">    <span class="syn-kw">def</span> <span class="syn-fn">unique_skill</span>(<span class="syn-self">self</span>):  <span class="syn-cmt">${skillHeadCmt}</span></span>
         </div>`;
 
       if (parentSch) {
         html += `
           <div class="code-line">
-            <span class="ln">07</span>
+            <span class="ln">${String(lnBase + 3).padStart(2, "0")}</span>
             <span class="code-txt">        <span class="skill-override-box">${sch.skillIco} ${sch.skillCode}</span></span>
           </div>
           <div class="code-line dim-line">
-            <span class="ln">08</span>
+            <span class="ln">${String(lnBase + 4).padStart(2, "0")}</span>
             <span class="code-txt">        <span class="syn-cmt"># 效果：${sch.skillDesc}</span></span>
           </div>`;
       } else {
         html += `
           <div class="code-line dim-line">
-            <span class="ln">07</span>
+            <span class="ln">${String(lnBase + 3).padStart(2, "0")}</span>
             <span class="code-txt">        <span class="syn-kw">pass</span>  <span class="syn-cmt"># ${sch.skillDesc}</span></span>
           </div>`;
       }
 
       body.innerHTML = html;
+
+      const tSelCode = body.querySelector("#bp-target-select");
+      if (tSelCode) tSelCode.addEventListener("change", () => this.setTargetMode(this.activeClassId, tSelCode.value));
 
       const jumpBtn = body.querySelector("#btn-jump-parent");
       if (jumpBtn) {
@@ -1818,7 +2002,7 @@
         <div class="socket filled ${styleCls} ${c.cls}" draggable="true" data-idx="${idx}" data-chip="${chipId}">
           <span class="socket-idx">${idx + 1}</span>
           <button class="socket-del" data-del="1" title="删除">×</button>
-          <span class="socket-ico">${c.ico}</span>
+          <span class="socket-ico">${CHIP_SVG[chipId] || c.ico}</span>
           <span class="socket-code">${cardStyle ? c.label : c.code}</span>
         </div>`;
     }
@@ -1921,24 +2105,29 @@
       const sch = window.CLASS_SCHEMAS[this.activeClassId];
       const isOv = this.isSubclassOverridden(this.activeClassId);
       const pSch = sch.parent ? window.CLASS_SCHEMAS[sch.parent] : null;
-      const classChips = isOv && pSch
+      const rawChips = isOv && pSch
         ? (pSch.primaryMethod.chipPalette || [])
         : (sch.primaryMethod.chipPalette || []);
+      const curStageId = (this.stage && this.stage.id) || 1;
+      const classChips = rawChips.filter((cid) => {
+        const c = window.CHIPS[cid];
+        return c && (!c.minStage || curStageId >= c.minStage);
+      });
 
       if (classChips.length === 0 && pSch) {
-        titleEl.textContent = `🧬 子类继承模式（${sch.short} → super().on_fire()）`;
-        box.innerHTML = `<span class="mono-dim">自动同步父类 ${pSch.short} · 点上方「↗ 改父类」改全家族，或点「✂️ 重写 Override」单独定制本子类！</span>`;
+        titleEl.textContent = `子类继承模式（${sch.short} → super().on_fire()）`;
+        box.innerHTML = `<span class="mono-dim">自动同步父类 ${pSch.short} · 点上方「↗ 改父类」改全家族，或点「重写 Override」单独定制本子类！</span>`;
         return;
       }
 
       titleEl.textContent = this.viewMode === "card"
-        ? `芯片库 (${sch.cn}${isOv ? " · ✂️重写" : ""}) · 按住拖入上方攻击槽`
-        : `CHIPS (${sch.short}${isOv ? " · Override" : ""}) · 按住拖入上方 05 行代码槽`;
+        ? `芯片库 (${sch.cn}${isOv ? " · 重写" : ""}) · 按住拖入上方攻击槽`
+        : `CHIPS (${sch.short}${isOv ? " · Override" : ""}) · 按住拖入上方代码槽`;
       box.innerHTML = classChips
         .map((cid) => {
           const c = window.CHIPS[cid];
           const lbl = this.viewMode === "card" ? c.label : c.code;
-          return `<div class="drag-chip ${c.cls}" draggable="true" data-chip="${cid}"><span>${c.ico}</span><span>${lbl}</span><span class="p-sub">${c.sub}</span></div>`;
+          return `<div class="drag-chip ${c.cls}" draggable="true" data-chip="${cid}">${CHIP_SVG[cid] || `<span>${c.ico}</span>`}<span>${lbl}</span><span class="p-sub">${c.sub}</span></div>`;
         })
         .join("");
 
@@ -2296,12 +2485,20 @@
         $("#result-formula").textContent = this.stage.winFormula;
       } else {
         this.failedOnce.add(this.stage.id);
-        // Only count as a FULL-STAGE defeat when this run is truly over (single-wave stage OR all 3 wave rewinds exhausted)!
-        if (!canRewind && !this.currentRunCountedFail) {
-          this.currentRunCountedFail = true;
-          this.failCounts[this.stage.id] = (this.failCounts[this.stage.id] || 0) + 1;
+        if (this.stage.isEndless) {
+          this.saveEndlessBest(this.waveIdx);
+          this.renderRogueHud();
+          this.renderTitlePicker();
+          $("#result-title").textContent = `PROTOCOL ∞ · 止步第 ${this.waveIdx + 1} 波`;
+          $("#result-formula").textContent = `已守住 ${this.waveIdx} 波 · 历史最高纪录：第 ${this.bestEndlessWave} 波（已注入 ${this.roguePicks.length} 项肉鸽协议）`;
+        } else {
+          // Only count as a FULL-STAGE defeat when this run is truly over (single-wave stage OR all 3 wave rewinds exhausted)!
+          if (!canRewind && !this.currentRunCountedFail) {
+            this.currentRunCountedFail = true;
+            this.failCounts[this.stage.id] = (this.failCounts[this.stage.id] || 0) + 1;
+          }
+          $("#result-formula").textContent = `💡 ${this.stage.failFormula}`;
         }
-        $("#result-formula").textContent = `💡 ${this.stage.failFormula}`;
       }
 
       const towersCount = this.engine.pads.filter((p) => p.tower).length;

@@ -299,22 +299,61 @@
       this.beep(440, 0.08, "sine", 0.06, 0, 880);
       this.beep(660, 0.12, "triangle", 0.06, 0.06, 1320);
     }
+    noiseBurst(dur = 0.09, freq = 1200, vol = 0.06, type = "bandpass") {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      if (!this._sfxNoise) {
+        const len = Math.floor(ctx.sampleRate * 0.25);
+        this._sfxNoise = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = this._sfxNoise.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this._sfxNoise;
+      const flt = ctx.createBiquadFilter();
+      flt.type = type;
+      flt.frequency.setValueAtTime(freq, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + dur + 0.01);
+    }
+
     shot(kind) {
       const now = performance.now();
       if (now - this._lastShot < 42) return;
       this._lastShot = now;
-      if (kind === "emp") this.beep(1150, 0.06, "sawtooth", 0.045, 0, 340);
-      else if (kind === "fire") this.beep(260, 0.08, "sawtooth", 0.045, 0, 110);
-      else if (kind === "ice") this.beep(920, 0.07, "sine", 0.045, 0, 1480);
-      else if (kind === "sniper") this.beep(680, 0.11, "sawtooth", 0.055, 0, 140);
-      else this.beep(480, 0.05, "square", 0.038, 0, 190);
+      if (kind === "emp") {
+        this.beep(1220, 0.065, "sawtooth", 0.04, 0, 320);
+        this.noiseBurst(0.055, 3600, 0.045, "highpass");
+      } else if (kind === "fire") {
+        this.beep(190, 0.11, "triangle", 0.055, 0, 68);
+        this.noiseBurst(0.095, 650, 0.055, "lowpass");
+      } else if (kind === "ice") {
+        this.beep(1180, 0.08, "sine", 0.042, 0, 1760);
+        this.beep(1760, 0.07, "sine", 0.025, 0.018, 2240);
+      } else if (kind === "sniper") {
+        this.beep(780, 0.12, "sawtooth", 0.055, 0, 95);
+        this.noiseBurst(0.075, 2400, 0.065, "bandpass");
+      } else {
+        this.beep(480, 0.048, "triangle", 0.036, 0, 210);
+      }
     }
-    ricochet() { this.beep(1550, 0.05, "triangle", 0.05, 0, 2100); }
+    ricochet() { this.beep(1550, 0.045, "triangle", 0.04, 0, 2150); }
     shieldBreak() {
-      this.beep(780, 0.09, "sawtooth", 0.06, 0, 220);
-      this.beep(1340, 0.07, "sine", 0.05, 0.03, 620);
+      this.beep(880, 0.11, "sawtooth", 0.058, 0, 200);
+      this.beep(1480, 0.08, "sine", 0.05, 0.025, 640);
+      this.noiseBurst(0.11, 3200, 0.06, "highpass");
     }
-    kill() { this.beep(320, 0.07, "triangle", 0.05, 0, 620); }
+    kill() {
+      this.beep(260, 0.085, "triangle", 0.05, 0, 110);
+      this.noiseBurst(0.08, 900, 0.045, "lowpass");
+    }
     coreHit() {
       this.beep(160, 0.18, "sawtooth", 0.1, 0, 60);
       this.beep(120, 0.22, "square", 0.08, 0.09, 55);

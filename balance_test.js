@@ -224,6 +224,14 @@ function runSuite(overrides = {}, quiet = false) {
       a.deploy(0, "ice_mage"); a.deploy(1, "lightning_mage"); a.deploy(2, "sniper_archer"); a.deploy(3, "rapid_archer");
     }
   }, overrides), "WIN");
+  log("main", "S4 条件分支芯片 if_emp + target_mode='shield'", runStageSim(3, (w, a) => {
+    if (w === 0) {
+      a.setClass("archer", ["if_emp", "shot", "shot"]); a.setClass("mage", ["if_emp_arc", "arcane", "arcane"]);
+      a.classes.archer.targetMode = "shield"; a.classes.mage.targetMode = "shield";
+      a.engine.syncConfig(a.classes, "ALL");
+      a.deploy(0, "ice_mage"); a.deploy(1, "lightning_mage"); a.deploy(2, "sniper_archer"); a.deploy(3, "pierce_archer");
+    }
+  }, overrides), "WIN");
 
   log("main", "S5 默认基础兵+炮+法（顶不住巨兽）", runStageSim(4, null, overrides), "LOSE");
   log("main", "S5 继承子类组合 A（重盾+多兵+集束+震荡+火法）", runStageSim(4, (w, a) => {

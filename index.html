@@ -18,7 +18,7 @@
         <div class="logo-chip chip-sub">class Sub(Parent)</div>
       </div>
       <h1 class="game-title">CODE : PROTOCOL</h1>
-      <div class="game-sub">代码防线协议 · 从函数到类继承的交互式塔防（全 7 关 · 支持双人联机）</div>
+      <div class="game-sub">代码防线协议 · 函数 / 类继承 / 条件分支 / 重写 / 无尽肉鸽（7 主线 + ∞ 无尽 · 支持双人联机）</div>
 
       <div class="stage-picker-title" id="title-stage-grid"></div>
 
@@ -27,11 +27,15 @@
           <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>
           单人闯关 · STAGE 01
         </button>
+        <button id="btn-play-endless" class="tac-btn tac-btn-amber tac-btn-lg">
+          <svg class="ui-ico" viewBox="0 0 24 24"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>
+          <span id="title-endless-lbl">无尽肉鸽 · PROTOCOL ∞</span>
+        </button>
         <button id="btn-open-coop-title" class="tac-btn tac-btn-coop tac-btn-lg">
           <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           双人联机协防
         </button>
-        <button id="btn-open-mv-title" class="tac-btn tac-btn-amber tac-btn-lg hidden">
+        <button id="btn-open-mv-title" class="tac-btn tac-btn-neko tac-btn-lg hidden">
           <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           重温通关彩蛋 MV
         </button>
@@ -162,6 +166,12 @@
           <span id="prts-live-text" class="prts-live-text">🤖 PRTS 自动代打运行中...</span>
           <button id="btn-prts-stop" class="tac-btn tac-btn-sm tac-btn-danger">✋ 停止接管</button>
         </div>
+      </div>
+
+      <!-- 肉鸽无尽模式已激活协议栏（仅 PROTOCOL ∞ 显示） -->
+      <div id="rogue-hud-bar" class="rogue-hud-bar hidden">
+        <span class="rogue-best-tag" id="rogue-best-tag">🏆 最高 WAVE 0</span>
+        <div id="rogue-active-list" class="rogue-active-list"></div>
       </div>
 
       <!-- 战场底部视觉图例条（放大清晰排版） -->
@@ -414,6 +424,17 @@
         <button id="btn-result-mv" class="tac-btn tac-btn-amber hidden">🎬 播放通关彩蛋 MV</button>
         <button id="btn-result-next" class="tac-btn tac-btn-primary">下一关 ▶</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 肉鸽无尽模式：每波三选一协议强化弹窗 -->
+  <div id="rogue-draft-overlay" class="overlay">
+    <div class="rogue-draft-card">
+      <div class="rogue-draft-head">
+        <span class="head-tag tag-gold">PROTOCOL ∞ // 肉鸽强化三选一</span>
+        <span id="rogue-draft-sub" class="mono-dim">已守住第 1 波 · 选择 1 项 OOP 协议注入系统</span>
+      </div>
+      <div id="rogue-draft-grid" class="rogue-draft-grid"></div>
     </div>
   </div>
 

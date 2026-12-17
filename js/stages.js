@@ -34,11 +34,19 @@
     // 通用破盾
     emp: { id: "emp", ico: "⚡", label: "EMP", code: "self.emp()", sub: "破蓝盾", cls: "chip-emp", color: "#22d3ee" },
 
-    // Archer (physical)
+    // Archer (physical) + 条件分支芯片 (Stage 4+)
     shot: { id: "shot", ico: "🔫", label: "SHOT", code: "self.shot()", sub: "物伤箭矢", cls: "chip-shot", color: "#cbd5e1" },
+    if_emp: {
+      id: "if_emp", ico: "🔀", label: "IF盾破", code: "if shield: emp() else: shot()",
+      sub: "有盾破盾·无盾78%伤", cls: "chip-cond", color: "#f5c518", minStage: 4,
+    },
 
-    // Mage (magic)
+    // Mage (magic) + 条件分支芯片 (Stage 4+)
     arcane: { id: "arcane", ico: "✨", label: "ARC", code: "self.arcane()", sub: "法伤奥弹", cls: "chip-arcane", color: "#818cf8" },
+    if_emp_arc: {
+      id: "if_emp_arc", ico: "🔀", label: "IF盾法", code: "if shield: emp() else: arcane()",
+      sub: "有盾破盾·无盾78%法", cls: "chip-cond", color: "#f5c518", minStage: 4,
+    },
 
     // Cannon (physical AoE)
     shell: { id: "shell", ico: "💣", label: "SHELL", code: "self.shell()", sub: "物理高爆弹", cls: "chip-bomb", color: "#fb923c" },
@@ -50,6 +58,90 @@
     gear_emp: { id: "gear_emp", ico: "⚡", label: "电刃", code: "equip_emp()", sub: "近战破蓝盾", cls: "chip-emp", color: "#22d3ee" },
   };
 
+  /* 可编程目标锁定策略（Stage 3+ 可在父类或重写子类中切换 self.target_mode） */
+  const TARGET_MODES = [
+    { id: "first", code: '"first"', label: "最前目标", desc: "优先攻击最接近基地的敌军（默认）" },
+    { id: "shield", code: '"has_shield"', label: "优先蓝盾", desc: "优先锁定带有蓝盾的敌军，破盾手神技" },
+    { id: "medic", code: '"medic"', label: "优先医疗", desc: "优先点杀医疗无人机与高危支援单位" },
+    { id: "low_hp", code: '"low_hp"', label: "斩杀残血", desc: "优先补刀血量最低的目标，防止漏怪" },
+    { id: "strongest", code: '"boss_first"', label: "集火重坦", desc: "优先攻击 Boss / 巨兽 / 高血量精英" },
+  ];
+
+  /* 肉鸽无尽模式（PROTOCOL ∞）每波三选一 OOP 事件钩子 & 类属性强化词条 */
+  const ROGUELIKE_AUGMENTS = [
+    {
+      id: "hook_shield_break", tag: "EVENT HOOK", code: "@on_shield_break",
+      name: "破盾过载电弧", desc: "任意敌军蓝盾碎裂时，向周围 120px 内 2 名敌军弹射 32 点连锁电弧真伤（可叠加）",
+      accent: "#00e5ff", apply: (b) => { b.shieldBreakArc += 32; },
+    },
+    {
+      id: "hook_on_kill", tag: "EVENT HOOK", code: "@on_kill",
+      name: "击杀超频加速", desc: "任意炮台击杀敌军后，全频段攻速临时提升 +22% 持续 2.2 秒（可叠加）",
+      accent: "#f5c518", apply: (b) => { b.killHasteBonus += 0.22; },
+    },
+    {
+      id: "hook_low_hp", tag: "EVENT HOOK", code: "@on_low_hp",
+      name: "残血处决协议", desc: "所有攻击对生命值低于 35% 的敌军额外造成 +28% 处决伤害（可叠加）",
+      accent: "#ff3358", apply: (b) => { b.executeBonus += 0.28; },
+    },
+    {
+      id: "buff_archer", tag: "CLASS BUFF", code: "Archer.dmg *= 1.18",
+      name: "弓箭父类穿甲强化", desc: "Archer 及其全部 4 个继承子类伤害永久 +18%",
+      accent: "#38bdf8", apply: (b) => { b.archerDmgMul = +(b.archerDmgMul * 1.18).toFixed(3); },
+    },
+    {
+      id: "buff_mage", tag: "CLASS BUFF", code: "Mage.dmg *= 1.18",
+      name: "法师父类奥能增幅", desc: "Mage 及其全部 3 个继承子类法伤与灼烧永久 +18%",
+      accent: "#b57bff", apply: (b) => { b.mageDmgMul = +(b.mageDmgMul * 1.18).toFixed(3); },
+    },
+    {
+      id: "buff_cannon_cap", tag: "CLASS BUFF", code: "Cannon.max_targets += 1",
+      name: "重炮广域爆破扩容", desc: "重炮台与焦土熔岩单次群伤命中人数上限永久 +1 人！",
+      accent: "#fb923c", apply: (b) => { b.cannonCapBonus += 1; },
+    },
+    {
+      id: "buff_barracks", tag: "CLASS BUFF", code: "Barracks.hp *= 1.25",
+      name: "兵营父类重甲改装", desc: "Barracks 及其全部子类士兵最大生命与自回血永久 +25%",
+      accent: "#10b981", apply: (b) => { b.barracksHpMul = +(b.barracksHpMul * 1.25).toFixed(3); },
+    },
+    {
+      id: "buff_emp_overload", tag: "PROTOCOL", code: "EMP.overload += 24",
+      name: "高压电磁击穿", desc: "每次 EMP 击碎蓝盾触发的过载电击真伤额外 +24！",
+      accent: "#22d3ee", apply: (b) => { b.empOverloadBonus += 24; },
+    },
+    {
+      id: "buff_funding", tag: "SUPPLY", code: "gold += 140; core_hp += 1",
+      name: "紧急军费与核心修复", desc: "立即获得 +140 军费，并修复基地核心 +1 点生命",
+      accent: "#fde047", apply: (b, ctx) => { if (ctx && ctx.grantSupply) ctx.grantSupply(140, 1); },
+    },
+  ];
+
+  function generateEndlessWave(waveIdx) {
+    const n = waveIdx + 1;
+    const hpScale = +(1 + waveIdx * 0.14 + Math.max(0, waveIdx - 5) * 0.08).toFixed(2);
+    const spawns = [];
+    // Upper lane (path 0): physical targets (swarms, magic_golems, runners)
+    spawns.push({ type: "swarm", path: 0, count: Math.min(42, 16 + n * 3), interval: Math.max(0.24, 0.42 - n * 0.015), delay: 0.4, hpScale });
+    if (n >= 2) spawns.push({ type: "magic_golem", path: 0, count: Math.min(20, 5 + Math.floor(n * 1.6)), interval: Math.max(0.75, 1.15 - n * 0.03), delay: 1.0, hpScale });
+    if (n >= 3) spawns.push({ type: "runner", path: 0, count: Math.min(18, 6 + n), interval: 0.65, delay: 1.8, hpScale });
+
+    // Lower lane (path 2): magic targets (iron_knights, shield_knights, juggernauts)
+    spawns.push({ type: n >= 2 ? "shield_knight" : "iron_knight", path: 2, count: Math.min(18, 4 + Math.floor(n * 1.4)), interval: Math.max(0.85, 1.35 - n * 0.03), delay: 0.7, hpScale });
+    if (n >= 3) spawns.push({ type: "juggernaut", path: 2, count: Math.min(6, 1 + Math.floor(n / 2)), interval: 3.1, delay: 2.2, hpScale });
+
+    // Middle lane (path 1): shielded, medics, Miniboss every 3 waves, Dragon Boss every 5 waves!
+    if (n >= 2) spawns.push({ type: "medic", path: 1, count: Math.min(5, 1 + Math.floor(n / 2)), interval: 2.4, delay: 1.4, hpScale });
+    if (n % 5 === 0) {
+      spawns.push({ type: "boss", path: 1, count: Math.max(1, Math.floor(n / 10) + 1), interval: 6.0, delay: 1.0, hpScale });
+    } else if (n % 3 === 0) {
+      spawns.push({ type: "miniboss", path: 0, count: 1, interval: 1, delay: 0.9, hpScale });
+      spawns.push({ type: "miniboss", path: 2, count: 1, interval: 1, delay: 1.8, hpScale });
+    } else if (n >= 2) {
+      spawns.push({ type: "shielded", path: 1, count: Math.min(14, 5 + n), interval: 1.0, delay: 0.9, hpScale });
+    }
+    return { spawns, waveNum: n, hpScale };
+  }
+
   const BASE_CLASSES = ["archer", "mage", "barracks", "cannon"];
 
   /* 4 大基础类 (继承自 Character) + 13 个继承子类 (复用 super().on_fire()，重写 unique_skill()) */
@@ -60,7 +152,7 @@
       role: "物伤连射", color: "#22d3ee", cost: 45, range: 195,
       damageType: "physical", parent: null,
       children: ["rapid_archer", "sniper_archer", "stun_archer", "pierce_archer"],
-      primaryMethod: { sig: "on_fire(self):", hint: "物理循环射击（⚡/🔫）", slots: 3, chipPalette: ["emp", "shot"] },
+      primaryMethod: { sig: "on_fire(self):", hint: "物理循环射击（⚡/🔫/🔀）", slots: 3, chipPalette: ["emp", "shot", "if_emp"] },
       skillCode: "pass  # 基础类无专属技能",
       skillIco: "—", skillName: "无（基础父类）", skillDesc: "提供基础物理射击循环，子类可继承扩展",
     },
@@ -103,7 +195,7 @@
       role: "法伤无视甲", color: "#818cf8", cost: 55, range: 190,
       damageType: "magic", parent: null,
       children: ["lightning_mage", "fire_mage", "ice_mage"],
-      primaryMethod: { sig: "on_fire(self):", hint: "法术循环施法（⚡/✨）", slots: 3, chipPalette: ["emp", "arcane"] },
+      primaryMethod: { sig: "on_fire(self):", hint: "法术循环施法（⚡/✨/🔀）", slots: 3, chipPalette: ["emp", "arcane", "if_emp_arc"] },
       skillCode: "pass  # 基础类无专属技能",
       skillIco: "—", skillName: "无（基础父类）", skillDesc: "无视物理护甲，专克重甲铁骑，子类可扩展元素特技",
     },
@@ -534,6 +626,49 @@
         { spawns: [{ type: "boss", path: 1, count: 1, interval: 1, delay: 1.0 }, { type: "medic", path: 1, count: 3, interval: 2.6, delay: 1.6 }, { type: "swarm", path: 0, count: 20, interval: 0.42, delay: 1.2 }, { type: "magic_golem", path: 0, count: 12, interval: 1.05, delay: 2.0 }, { type: "juggernaut", path: 2, count: 3, interval: 3.4, delay: 1.6 }, { type: "shield_knight", path: 2, count: 8, interval: 1.3, delay: 2.8 }] },
       ],
     },
+
+    /* STAGE 08: PROTOCOL ∞ · 肉鸽无尽模式（每波三选一 OOP 事件钩子 / 父类词条强化 · 无限波次冲榜！） */
+    {
+      id: 8, code: "PROTOCOL ∞", short: "∞·肉鸽", icon: "∞", concept: "肉鸽无尽 · 三选一构筑",
+      isEndless: true,
+      hasEconomy: true, lockInWave: true, prepSeconds: 120, coreHp: 6, startGold: 240,
+      waveStipend: 135,
+      unlockedClasses: [
+        "archer", "rapid_archer", "sniper_archer", "stun_archer", "pierce_archer",
+        "mage", "lightning_mage", "fire_mage", "ice_mage",
+        "barracks", "legion_barracks", "fortress_barracks", "vanguard_barracks",
+        "cannon", "lava_cannon", "quake_cannon", "cluster_cannon",
+      ],
+      defaultClasses: makeDefaultClasses({
+        archer: { primary: ["if_emp", "shot", "shot"] },
+        mage: { primary: ["if_emp_arc", "arcane", "arcane"] },
+        barracks: { primary: ["gear_shield", "gear_blade"] },
+        cannon: { primary: ["shell", "shell"] },
+      }),
+      nekoTips: [
+        { target: "#ide-blueprint", text: "欢迎进入 <strong>PROTOCOL ∞ · 无尽肉鸽协议</strong>！你可以自由组合 <strong>条件分支芯片 (if shield: emp())</strong>、<strong>目标锁定策略 (target_mode)</strong> 与 <strong>子类重写 (Override)</strong>！" },
+        { target: "#btn-start-wave", text: "每守住 1 波都会弹出 <strong>「肉鸽协议三选一」</strong>（<code>@on_shield_break</code> 破盾连锁 / <code>@on_kill</code> 击杀超频 / 父类增幅 / 炮台扩容），每 3 波精英双压、每 5 波巨龙来袭，看看你的架构能撑到第几波！" },
+      ],
+      brief: "∞ 无尽肉鸽：每波三选一 OOP 事件钩子与强化词条，冲击你的最高波次纪录！",
+      failFormula: "善用 🔀条件分支芯片 + target_mode 寻敌策略 + 肉鸽事件钩子构筑联动流派！",
+      winFormula: "∞ 架构无极限！",
+      paths: [
+        [{ x: 40, y: 110 }, { x: 560, y: 110 }, { x: 740, y: 270 }, { x: 860, y: 270 }],
+        [{ x: 40, y: 270 }, { x: 860, y: 270 }],
+        [{ x: 40, y: 430 }, { x: 560, y: 430 }, { x: 740, y: 270 }, { x: 860, y: 270 }],
+      ],
+      pads: [
+        { id: 0, x: 215, y: 185, prebuilt: "archer" },
+        { id: 1, x: 435, y: 185, prebuilt: null },
+        { id: 2, x: 215, y: 355, prebuilt: "mage" },
+        { id: 3, x: 435, y: 355, prebuilt: null },
+        { id: 4, x: 600, y: 190, prebuilt: null },
+        { id: 5, x: 600, y: 350, prebuilt: null },
+        { id: 6, x: 735, y: 175, prebuilt: null },
+        { id: 7, x: 735, y: 365, prebuilt: null },
+      ],
+      waves: [generateEndlessWave(0), generateEndlessWave(1)],
+    },
   ];
 
   /* ===== PRTS 自动代打最优 OOP 示范方案（覆盖全 7 关，失败 3 次后玩家可随时开启观摩通关） ===== */
@@ -643,6 +778,9 @@
 
   window.BALANCE_CONFIG = BALANCE_CONFIG;
   window.CHIPS = CHIPS;
+  window.TARGET_MODES = TARGET_MODES;
+  window.ROGUELIKE_AUGMENTS = ROGUELIKE_AUGMENTS;
+  window.generateEndlessWave = generateEndlessWave;
   window.BASE_CLASSES = BASE_CLASSES;
   window.CLASS_SCHEMAS = CLASS_SCHEMAS;
   window.ENEMY_TYPES = ENEMY_TYPES;

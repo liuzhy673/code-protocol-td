@@ -96,6 +96,9 @@
       this.muzzles = [];
       this.slashes = [];
       this.floatTexts = [];
+      this.rogueBuffs = this.makeDefaultRogueBuffs();
+      this.killHasteTimer = 0;
+      this.hitstopTimer = 0;
       this.nextEnemyId = 1;
       this.nextSoldierId = 1;
 
@@ -111,6 +114,19 @@
       this.startLoop();
     }
 
+    makeDefaultRogueBuffs() {
+      return {
+        shieldBreakArc: 0,
+        killHasteBonus: 0,
+        executeBonus: 0,
+        archerDmgMul: 1,
+        mageDmgMul: 1,
+        barracksHpMul: 1,
+        cannonCapBonus: 0,
+        empOverloadBonus: 0,
+      };
+    }
+
     getEffectiveSlots(owner, classId) {
       const ownerCls = this.getOwnerConfig(owner).classes || {};
       if (ownerCls[classId] && Array.isArray(ownerCls[classId].primary)) {
@@ -118,6 +134,18 @@
       }
       const base = getBaseFamily(classId);
       return (ownerCls[base] && ownerCls[base].primary) || [];
+    }
+
+    getEffectiveTargetMode(owner, classId, fallback = "first") {
+      const ownerCls = this.getOwnerConfig(owner).classes || {};
+      if (ownerCls[classId] && ownerCls[classId].targetMode) {
+        return ownerCls[classId].targetMode;
+      }
+      const base = getBaseFamily(classId);
+      if (ownerCls[base] && ownerCls[base].targetMode) {
+        return ownerCls[base].targetMode;
+      }
+      return fallback;
     }
 
     traceFire(pad, classId, slotIdx) {
@@ -322,6 +350,9 @@
       this.muzzles = [];
       this.slashes = [];
       this.floatTexts = [];
+      this.rogueBuffs = this.makeDefaultRogueBuffs();
+      this.killHasteTimer = 0;
+      this.hitstopTimer = 0;
       this.shake = 0;
       this.coreFlash = 0;
 
@@ -579,6 +610,10 @@
         else if (chip === "gear_emp") { empHit = true; dmg += 6; }
       }
 
+      const hpMul = (this.rogueBuffs && this.rogueBuffs.barracksHpMul) || 1;
+      maxHp = Math.round(maxHp * hpMul);
+      regen = +(regen * hpMul).toFixed(1);
+
       const count = t.squadSize || 2;
       const spread = count === 3 ? [-18, 0, 18] : [-13, 13];
       const offsetX = spread[slotIdx] || 0;
@@ -697,6 +732,7 @@
             at: (grp.delay || 0) + i * grp.interval,
             type: grp.type,
             pathIdx: grp.path || 0,
+            hpScale: grp.hpScale || 1,
           });
         }
       });
@@ -704,19 +740,21 @@
       window.TacAudio.waveHorn();
     }
 
-    spawnEnemy(typeKey, pathIdx) {
+    spawnEnemy(typeKey, pathIdx, hpScale = 1) {
       const proto = window.ENEMY_TYPES[typeKey];
       const path = this.stage.paths[pathIdx] || this.stage.paths[0];
       if (!proto || !path || path.length < 2) return;
-      const hpMul = this.coopMode ? 1.35 : 1;
+      const hpMul = (this.coopMode ? 1.35 : 1) * (hpScale || 1);
+      const shMul = hpScale > 1 ? 1 + (hpScale - 1) * 0.55 : 1;
       const scaledHp = Math.round(proto.hp * hpMul);
+      const scaledShield = Math.round((proto.shield || 0) * shMul);
       const e = {
         id: this.nextEnemyId++,
         ...proto,
         hp: scaledHp,
         maxHp: scaledHp,
-        maxShield: proto.shield || 0,
-        shield: proto.shield || 0,
+        maxShield: scaledShield,
+        shield: scaledShield,
         armor: proto.armor || 0,
         magicRes: proto.magicRes || 0,
         shieldTimer: 0,
@@ -809,6 +847,12 @@
         let score = e.progress;
         if (mode === "strongest") {
           score = (e.highPriority ? 900000 : 0) + e.maxHp * 1000 + e.hp * 10 + e.progress;
+        } else if (mode === "shield") {
+          score = (e.shield > 0 ? 1000000 : 0) + e.shield * 500 + e.progress;
+        } else if (mode === "medic") {
+          score = (e.isMedic || e.highPriority ? 1000000 : 0) + e.progress;
+        } else if (mode === "low_hp") {
+          score = (1 - e.hp / Math.max(1, e.maxHp)) * 100000 - e.hp * 10 + e.progress * 0.1;
         } else if (mode === "cluster") {
           let neighbors = 0;
           for (const o of this.enemies) {
@@ -849,14 +893,28 @@
           enemy.shield = Math.max(0, enemy.shield - getBal("empShieldBreak", 54));
           this.burstParticles(enemy.x, enemy.y, "#22d3ee", 9);
           if (enemy.shield === 0) {
+            const overloadDmg = 35 + ((this.rogueBuffs && this.rogueBuffs.empOverloadBonus) || 0);
             this.spawnRing(enemy.x, enemy.y, "#22d3ee", 44, "emp_hex");
             this.burstParticles(enemy.x, enemy.y, "#67e8f9", 14, "shard");
-            this.spawnFloatText(enemy.x, enemy.y, "⚡破盾 -35", "#67e8f9", 12.5);
+            this.spawnFloatText(enemy.x, enemy.y, `⚡破盾 -${overloadDmg}`, "#67e8f9", 12.5);
             window.TacAudio.shieldBreak();
             // 破盾过载：击碎蓝盾延长回充冷却并触发额外电击真伤，奖励装备 EMP！
             enemy.shieldTimer = Math.max(enemy.shieldTimer, enemy.shieldRegen * 2.0);
-            enemy.hp -= 35;
+            enemy.hp -= overloadDmg;
             enemy.hitFlash = 0.12;
+            // @on_shield_break Event Hook (Roguelike Augment)
+            const arcDmg = (this.rogueBuffs && this.rogueBuffs.shieldBreakArc) || 0;
+            if (arcDmg > 0) {
+              const others = this.enemies
+                .filter((o) => o.alive && o.id !== enemy.id && dist(enemy.x, enemy.y, o.x, o.y) <= 125)
+                .slice(0, 2);
+              for (const o of others) {
+                this.beams.push({ x1: enemy.x, y1: enemy.y, x2: o.x, y2: o.y, color: "#00e5ff", kind: "lightning", seed: Math.random() * 1000, life: 0.24, maxLife: 0.24 });
+                o.hp -= arcDmg;
+                o.hitFlash = 0.1;
+                this.checkDeath(o);
+              }
+            }
             if (this.checkDeath(enemy)) return true;
           }
         } else {
@@ -886,6 +944,10 @@
       }
 
       let finalDmg = base * dmgMul;
+      if (this.rogueBuffs) {
+        if (dmgType === "magic") finalDmg *= (this.rogueBuffs.mageDmgMul || 1);
+        else if (kind === "shot") finalDmg *= (this.rogueBuffs.archerDmgMul || 1);
+      }
       if (dmgType === "magic") {
         if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.28;
         finalDmg = Math.max(enemy.magicRes >= 0.85 ? 1 : 3, Math.round(finalDmg * (1 - (enemy.magicRes || 0))));
@@ -907,6 +969,11 @@
       if (shieldActive) {
         const shMul = 1 - getBal("blueShieldDR", 0.4);
         finalDmg = Math.max(1, Math.round(finalDmg * shMul));
+      }
+
+      // @on_low_hp Execute Event Hook (Roguelike Augment)
+      if (this.rogueBuffs && this.rogueBuffs.executeBonus > 0 && enemy.hp / Math.max(1, enemy.maxHp) < 0.35) {
+        finalDmg = Math.round(finalDmg * (1 + this.rogueBuffs.executeBonus));
       }
 
       // Status effects from Subclass unique_skill()
@@ -943,14 +1010,26 @@
     checkDeath(enemy) {
       if (enemy.hp > 0 || !enemy.alive) return false;
       enemy.alive = false;
-      this.burstParticles(enemy.x, enemy.y, enemy.color, 16);
-      this.spawnRing(enemy.x, enemy.y, enemy.color, 32);
+      if (this.rogueBuffs && this.rogueBuffs.killHasteBonus > 0) {
+        this.killHasteTimer = 2.2;
+      }
+      if (enemy.heavyClass) {
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.042);
+        this.shake = Math.max(this.shake, 7);
+      }
+      this.burstParticles(enemy.x, enemy.y, enemy.color, enemy.heavyClass ? 24 : 16);
+      this.spawnRing(enemy.x, enemy.y, enemy.color, enemy.heavyClass ? 46 : 32);
       window.TacAudio.kill();
       return true;
     }
 
     update(dt, rawDt) {
       this.time += rawDt;
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+        dt *= 0.16;
+      }
+      if (this.killHasteTimer > 0) this.killHasteTimer = Math.max(0, this.killHasteTimer - dt);
       if (this.shake > 0) this.shake = Math.max(0, this.shake - rawDt * 28);
       if (this.coreFlash > 0) this.coreFlash = Math.max(0, this.coreFlash - rawDt * 2.2);
 
@@ -1008,7 +1087,7 @@
         z.tick -= dt;
         if (z.tick <= 0) {
           z.tick = 0.42;
-          const lavaCap = getBal("lavaPoolMaxTargets", 4);
+          const lavaCap = getBal("lavaPoolMaxTargets", 4) + ((this.rogueBuffs && this.rogueBuffs.cannonCapBonus) || 0);
           const lavaDmgBase = getBal("lavaPoolTickDmg", 13);
           const shMul = 1 - getBal("blueShieldDR", 0.4);
           const victims = this.enemies
@@ -1034,7 +1113,7 @@
         this.waveClock += dt;
         while (this.spawnQueue.length > 0 && this.spawnQueue[0].at <= this.waveClock) {
           const item = this.spawnQueue.shift();
-          this.spawnEnemy(item.type, item.pathIdx);
+          this.spawnEnemy(item.type, item.pathIdx, item.hpScale || 1);
         }
       }
 
@@ -1042,7 +1121,9 @@
       this.updateEnemies(dt);
       if (this.ended) return;
 
-      // Dispatch each tower to its Family update method
+      // Dispatch each tower to its Family update method (applies @on_kill haste when active!)
+      const hasteMul = 1 + (this.killHasteTimer > 0 && this.rogueBuffs ? (this.rogueBuffs.killHasteBonus || 0) : 0);
+      const towerDt = dt * hasteMul;
       for (const pad of this.pads) {
         const t = pad.tower;
         if (!t) continue;
@@ -1050,10 +1131,10 @@
         if (t.upgradeFlash > 0) t.upgradeFlash = Math.max(0, t.upgradeFlash - rawDt);
 
         const family = getBaseFamily(t.classId);
-        if (family === "archer") this.updateArcherFamily(pad, t, dt);
-        else if (family === "mage") this.updateMageFamily(pad, t, dt);
-        else if (family === "barracks") this.updateBarracksFamily(pad, t, dt);
-        else if (family === "cannon") this.updateCannonFamily(pad, t, dt);
+        if (family === "archer") this.updateArcherFamily(pad, t, towerDt);
+        else if (family === "mage") this.updateMageFamily(pad, t, towerDt);
+        else if (family === "barracks") this.updateBarracksFamily(pad, t, towerDt);
+        else if (family === "cannon") this.updateCannonFamily(pad, t, towerDt);
       }
 
       // Projectiles (with motion trails & flight VFX!)
@@ -1118,7 +1199,13 @@
       if (this.waveActive && this.spawnQueue.length === 0 && this.enemies.length === 0) {
         this.waveActive = false;
         this.groundZones = [];
-        if (this.waveIdx >= this.stage.waves.length - 1) {
+        if (this.stage.isEndless && window.generateEndlessWave) {
+          while (this.stage.waves.length <= this.waveIdx + 2) {
+            this.stage.waves.push(window.generateEndlessWave(this.stage.waves.length));
+          }
+          this.displayWaveIdx = this.waveIdx + 1;
+          if (this.cb.onWaveClear) this.cb.onWaveClear(this.waveIdx);
+        } else if (this.waveIdx >= this.stage.waves.length - 1) {
           this.ended = true;
           window.TacAudio.win();
           if (this.cb.onVictory) this.cb.onVictory();
@@ -1323,15 +1410,16 @@
       const sch = window.CLASS_SCHEMAS[t.classId];
       const range = sch.range;
 
-      // Subclass: SniperArcher (Long-range railgun sniper prioritizing Medic / Heavy)
+      // Subclass: SniperArcher (Long-range railgun sniper; defaults to "strongest" unless user changes target_mode!)
       if (t.classId === "sniper_archer") {
-        const tgt = this.findTarget(pad, range, "strongest");
+        const tMode = this.getEffectiveTargetMode(pad.owner, t.classId, "strongest");
+        const tgt = this.findTarget(pad, range, tMode);
         t.lockTargetId = tgt ? tgt.id : null;
         if (tgt) t.angle = Math.atan2(tgt.y - pad.y, tgt.x - pad.x);
         t.charge = Math.min(t.chargeMax, t.charge + dt);
         if (t.charge < t.chargeMax || !tgt || !slots.some(Boolean)) return;
 
-        // Advance inherited Archer.on_fire() slot!
+        // Advance inherited/overridden Archer.on_fire() slot!
         let chipId = null;
         let usedIdx = 0;
         for (let i = 0; i < slots.length; i++) {
@@ -1341,32 +1429,42 @@
         }
         if (!chipId) return;
 
+        // Evaluate conditional branch chip: if target.shield > 0 -> emp, else -> 0.78x shot!
+        let actualChip = chipId;
+        let condMul = 1;
+        if (chipId === "if_emp") {
+          actualChip = tgt.shield > 0 ? "emp" : "shot";
+          if (actualChip === "shot") condMul = 0.78;
+        }
+
         t.charge = 0;
         t.recoil = 10;
         this.traceFire(pad, t.classId, usedIdx);
         this.traceSkill(pad, t.classId);
         window.TacAudio.shot("sniper");
-        const beamCol = chipId === "emp" ? "#22d3ee" : "#f43f5e";
+        const beamCol = actualChip === "emp" ? "#22d3ee" : "#f43f5e";
         const mx = pad.x + Math.cos(t.angle) * 22;
         const my = pad.y + Math.sin(t.angle) * 22;
         this.spawnMuzzle(mx, my, t.angle, beamCol, 22);
         this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
-        this.spawnRing(tgt.x, tgt.y, beamCol, 34, chipId === "emp" ? "emp_hex" : "normal");
+        this.spawnRing(tgt.x, tgt.y, beamCol, 34, actualChip === "emp" ? "emp_hex" : "normal");
 
-        if (chipId === "emp") {
+        if (actualChip === "emp") {
           this.applyDamage(tgt, "emp");
         } else {
-          this.applyDamage(tgt, "shot", { dmgMul: getBal("sniperDmgMul", 3.1), dmgType: "physical", ignoreArmor: true, isSniper: true });
+          this.applyDamage(tgt, "shot", { dmgMul: getBal("sniperDmgMul", 3.1) * condMul, dmgType: "physical", ignoreArmor: true, isSniper: true });
         }
         return;
       }
+
+      const archerTargetMode = this.getEffectiveTargetMode(pad.owner, t.classId, "first");
 
       // Queued follow-up shot (RapidArcher double-shot!)
       if (t.burstQueue.length > 0) {
         t.burstQueue[0].delay -= dt;
         if (t.burstQueue[0].delay <= 0) {
           const item = t.burstQueue.shift();
-          const tgt = this.findTarget(pad, range, "first");
+          const tgt = this.findTarget(pad, range, archerTargetMode);
           if (tgt) {
             t.angle = Math.atan2(tgt.y - pad.y, tgt.x - pad.x);
             this.fireArrow(pad, t, tgt, item.kind, item.mul, false, false);
@@ -1378,7 +1476,7 @@
       t.slotTimer -= dt;
       if (t.slotTimer > 0) return;
       if (!slots.some(Boolean)) return;
-      const tgt = this.findTarget(pad, range, "first");
+      const tgt = this.findTarget(pad, range, archerTargetMode);
       if (!tgt) { t.slotTimer = 0.08; return; }
 
       let chipId = null;
@@ -1389,6 +1487,14 @@
         if (slots[idx]) { chipId = slots[idx]; usedIdx = idx; break; }
       }
       if (!chipId) return;
+
+      // Conditional branch evaluation (if target.shield > 0: emp() else: 0.78x shot())
+      let actualChip = chipId;
+      let condMul = 1;
+      if (chipId === "if_emp") {
+        actualChip = tgt.shield > 0 ? "emp" : "shot";
+        if (actualChip === "shot") condMul = 0.78;
+      }
 
       t.angle = Math.atan2(tgt.y - pad.y, tgt.x - pad.x);
       t.recoil = 6;
@@ -1405,8 +1511,8 @@
         this.spawnRing(tgt.x, tgt.y, "#facc15", 34);
       }
 
-      const baseMul = isRapid ? 1.02 : isStun ? 1.24 : isPierce ? 1.16 : 1.0;
-      this.fireArrow(pad, t, tgt, chipId, baseMul, triggerStun, isPierce);
+      const baseMul = (isRapid ? 1.02 : isStun ? 1.24 : isPierce ? 1.16 : 1.0) * condMul;
+      this.fireArrow(pad, t, tgt, actualChip, baseMul, triggerStun, isPierce);
 
       if (isRapid) {
         this.traceSkill(pad, t.classId);
@@ -1418,10 +1524,13 @@
         const extras = this.enemies
           .filter((e) => e.alive && e.id !== tgt.id && dist(pad.x, pad.y, e.x, e.y) <= range)
           .slice(0, getBal("pierceExtraTargets", 2));
-        extras.forEach((ex) => this.fireArrow(pad, t, ex, chipId, 0.85, false, true));
+        extras.forEach((ex) => {
+          const exChip = chipId === "if_emp" ? (ex.shield > 0 ? "emp" : "shot") : actualChip;
+          this.fireArrow(pad, t, ex, exChip, 0.85 * condMul, false, true);
+        });
       }
 
-      window.TacAudio.shot(chipId);
+      window.TacAudio.shot(actualChip);
       t.slotTimer = isRapid ? 0.26 : 0.42;
     }
 
@@ -1468,7 +1577,8 @@
       t.slotTimer -= dt;
       if (t.slotTimer > 0) return;
       if (!slots.some(Boolean)) return;
-      const tgt = this.findTarget(pad, range, "first");
+      const mageTargetMode = this.getEffectiveTargetMode(pad.owner, t.classId, "first");
+      const tgt = this.findTarget(pad, range, mageTargetMode);
       if (!tgt) { t.slotTimer = 0.08; return; }
 
       let chipId = null;
@@ -1479,6 +1589,13 @@
         if (slots[idx]) { chipId = slots[idx]; usedIdx = idx; break; }
       }
       if (!chipId) return;
+
+      let actualChip = chipId;
+      let condMul = 1;
+      if (chipId === "if_emp_arc") {
+        actualChip = tgt.shield > 0 ? "emp" : "arcane";
+        if (actualChip === "arcane") condMul = 0.78;
+      }
 
       t.angle = Math.atan2(tgt.y - pad.y, tgt.x - pad.x);
       t.recoil = 5;
@@ -1491,7 +1608,7 @@
 
       if (isFire || isIce) this.traceSkill(pad, t.classId);
 
-      const orbCol = chipId === "emp" ? "#22d3ee" : sch.color;
+      const orbCol = actualChip === "emp" ? "#22d3ee" : sch.color;
       const mx = pad.x + Math.cos(t.angle) * 14;
       const my = pad.y + Math.sin(t.angle) * 14;
       this.spawnMuzzle(mx, my, t.angle, orbCol, 15);
@@ -1500,12 +1617,12 @@
         tx: tgt.x, ty: tgt.y,
         targetId: tgt.id,
         angle: t.angle,
-        kind: chipId,
-        vfx: chipId === "emp" ? "emp" : isFire ? "fire" : isIce ? "ice" : isLit ? "lightning" : "arcane",
+        kind: actualChip,
+        vfx: actualChip === "emp" ? "emp" : isFire ? "fire" : isIce ? "ice" : isLit ? "lightning" : "arcane",
         dmgType: "magic",
-        dmgMul: isLit ? 1.2 : isFire ? 1.24 : isIce ? 0.72 : 1.1,
-        applyBurn: isFire && chipId !== "emp",
-        frostChill: isIce && chipId !== "emp",
+        dmgMul: (isLit ? 1.2 : isFire ? 1.24 : isIce ? 0.72 : 1.1) * condMul,
+        applyBurn: isFire && actualChip !== "emp",
+        frostChill: isIce && actualChip !== "emp",
         speed: 550,
         color: orbCol,
         trail: [{ x: mx, y: my }],
@@ -1576,7 +1693,8 @@
       if (t.cannonTimer > 0) return;
       const shells = slots.filter(Boolean);
       if (shells.length === 0) return;
-      const tgt = this.findTarget(pad, range, "cluster");
+      const cannonMode = this.getEffectiveTargetMode(pad.owner, t.classId, "cluster");
+      const tgt = this.findTarget(pad, range, cannonMode);
       if (!tgt) { t.cannonTimer = 0.14; return; }
 
       t.cannonTimer = t.cannonCd;
@@ -1620,7 +1738,7 @@
       window.TacAudio.kill();
 
       const applyWave = (mult = 1) => {
-        const cap = getBal("cannonMaxTargets", 4);
+        const cap = getBal("cannonMaxTargets", 4) + ((this.rogueBuffs && this.rogueBuffs.cannonCapBonus) || 0);
         const stunDur = getBal("quakeStunDur", 0.8);
         const victims = this.enemies
           .filter((e) => e.alive && dist(p.tx, p.ty, e.x, e.y) <= blastR)
