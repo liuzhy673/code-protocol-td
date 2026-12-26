@@ -42,9 +42,9 @@
       </div>
 
       <div class="title-audio-row">
-        <button id="btn-title-bgm" class="bgm-consent-btn" title="由玩家自主决定是否开启高燃战术背景音乐">
+        <button id="btn-title-bgm" class="bgm-consent-btn" title="由玩家自主决定是否开启 6 首轻电音背景音乐（顺序循环播放）">
           <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span id="title-bgm-label">高燃背景音乐：已关闭（点击允许开启）</span>
+          <span id="title-bgm-label">背景音乐（6 首循环）：已关闭（点击允许开启）</span>
         </button>
       </div>
     </div>
@@ -109,7 +109,7 @@
         图鉴
       </button>
       <button id="btn-speed" class="tac-btn tac-btn-sm" title="战斗倍速">1× ▶</button>
-      <button id="btn-bgm-toggle" class="tac-btn tac-btn-sm btn-bgm" title="点击开启 / 关闭高燃背景音乐">
+      <button id="btn-bgm-toggle" class="tac-btn tac-btn-sm btn-bgm" title="点击开启 / 关闭背景音乐（6 首轻电音顺序循环）">
         <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="hud-bgm-label">BGM 关</span>
       </button>
@@ -156,14 +156,14 @@
         <button id="btn-rewind-wave" class="tac-btn tac-btn-amber hidden" title="消耗 1 次回溯生命，立即退回本波备战重新布置">
           🔄 重打本波 (3)
         </button>
-        <button id="btn-prts-quick" class="tac-btn tac-btn-neko hidden" title="本关已从头挑战失败 3 次，可随时呼唤 PRTS 自动代打">
-          🤖 PRTS 自动代打
+        <button id="btn-prts-quick" class="tac-btn tac-btn-neko hidden" title="本关已从头挑战失败 3 次，可随时呼唤 AUTO-PILOT 自动演示">
+          🤖 AUTO-PILOT 自动演示
         </button>
         <div id="wave-radar" class="wave-radar" title="本波与下波敌情雷达（悬停红色 IN 入口可看分路敌情）"></div>
-        <!-- PRTS 自动代打实时演播条（紧贴控制栏右侧，不遮挡地图） -->
+        <!-- AUTO-PILOT 自动演示实时演播条（紧贴控制栏右侧，不遮挡地图） -->
         <div id="prts-live-banner" class="prts-live-banner hidden">
           <span class="prts-dot"></span>
-          <span id="prts-live-text" class="prts-live-text">🤖 PRTS 自动代打运行中...</span>
+          <span id="prts-live-text" class="prts-live-text">🤖 AUTO-PILOT 自动演示运行中...</span>
           <button id="btn-prts-stop" class="tac-btn tac-btn-sm tac-btn-danger">✋ 停止接管</button>
         </div>
       </div>
@@ -281,15 +281,15 @@
 
   <div id="neko-coach" class="neko-coach hidden">
     <div class="adjutant-portrait">
-      <img src="assets/gemini_neko.jpg" alt="GEMINI 副官" class="adjutant-img" />
-      <span class="adjutant-tag">PRTS // GEMINI</span>
+      <img src="assets/gemini_neko.jpg" alt="领航员 · ADA" class="adjutant-img" />
+      <span class="adjutant-tag">AUTO-PILOT // ADA</span>
     </div>
     <div class="neko-body">
       <div class="neko-head-row">
-        <span class="neko-name">✦ GEMINI 副官 · 战术简报</span>
+        <span class="neko-name">✦ 领航员 · ADA · 战术简报</span>
         <span id="neko-step-pill" class="neko-step-pill">1 / 6</span>
         <button id="btn-neko-skip" class="tac-btn tac-btn-sm" title="跳过当前导览">跳过导览</button>
-        <button id="btn-neko-close" class="mini-icon-btn" title="收起（可随时点右下角副官重看）">✕</button>
+        <button id="btn-neko-close" class="mini-icon-btn" title="收起（可随时点右下角领航员重看）">✕</button>
       </div>
       <div id="neko-text" class="neko-text"></div>
       <div class="neko-actions">
@@ -299,8 +299,8 @@
     </div>
   </div>
 
-  <!-- 常驻右下角：副官头像快捷重看教程入口 -->
-  <button id="adjutant-dock" class="adjutant-dock hidden" title="博士，点击随时重新查看本关战术导览">
+  <!-- 常驻右下角：领航员头像快捷重看教程入口 -->
+  <button id="adjutant-dock" class="adjutant-dock hidden" title="架构师，点击随时重新查看本关战术导览">
     <img src="assets/gemini_neko.jpg" alt="重看教程" class="dock-img" />
     <span class="dock-label">📘 重看教程</span>
   </button>
@@ -309,10 +309,10 @@
   <div id="shield-alert-overlay" class="overlay">
     <div class="shield-alert-card">
       <div class="sa-top">
-        <img src="assets/gemini_neko.jpg" alt="GEMINI 副官" class="sa-avatar" />
+        <img src="assets/gemini_neko.jpg" alt="领航员 · ADA" class="sa-avatar" />
         <div class="sa-head">
           <div class="sa-badge">⚠️ 蓝盾破防预警 · EMP CHECK</div>
-          <h3 id="sa-title" class="sa-title">博士，侦测到蓝盾单位，但未装备破盾芯片！</h3>
+          <h3 id="sa-title" class="sa-title">架构师，侦测到蓝盾单位，但未装备破盾芯片！</h3>
         </div>
       </div>
       <div id="sa-body" class="sa-body">
@@ -344,7 +344,7 @@
           <div class="guide-col-title">🔮 法术建筑 (damage_type="magic" · 六边祭坛)</div>
           <div class="g-row"><span class="g-ico g-cls-mage">🔮</span><div><strong>Mage(Character) — 法师家族（无视物甲！）</strong><small>⚡LightningMage(连锁闪电4敌) · 🔥FireMage(持续法术灼烧融化Boss) · ❄️IceMage(范围 50% 减速 + 寒霜新星)</small></div></div>
           <div class="g-row"><span class="g-ico chip-emp">⚡</span><div><strong>蓝盾机制 & super().on_fire()</strong><small>蓝盾存在时提供 50% 减伤（物法均生效，且常规攻击无法破盾）；给父类装入 ⚡EMP，全家族瞬间同步破盾并触发过载真伤！</small></div></div>
-          <div class="g-row"><span class="g-ico g-proto">🔒</span><div><strong>实战防线协议 (第6~7关 · 3次回溯 · 联机)</strong><small>120s 备战 · 递增军费 · 3次当前波重打回溯 · 连续失败3次可呼唤 PRTS 自动代打</small></div></div>
+          <div class="g-row"><span class="g-ico g-proto">🔒</span><div><strong>实战防线协议 (第6~7关 · 3次回溯 · 联机)</strong><small>120s 备战 · 递增军费 · 3次当前波重打回溯 · 连续失败3次可呼唤 AUTO-PILOT 自动演示</small></div></div>
         </div>
       </div>
     </div>
@@ -406,16 +406,16 @@
       <div id="result-formula" class="result-formula"></div>
       <div id="result-stats" class="result-stats"></div>
 
-      <!-- 连续失败 3 次后弹出：PRTS 自动代打询问卡片 -->
+      <!-- 连续失败 3 次后弹出：AUTO-PILOT 自动演示询问卡片 -->
       <div id="prts-offer-box" class="prts-offer-box hidden">
         <div class="prts-offer-head">
-          <img src="assets/gemini_neko.jpg" alt="PRTS" class="prts-offer-img" />
+          <img src="assets/gemini_neko.jpg" alt="AUTO-PILOT" class="prts-offer-img" />
           <div class="prts-offer-copy">
-            <strong>🤖 PRTS 代理指挥建议</strong>
-            <span id="prts-offer-desc">博士，本关已连续受挫 3 次。是否启动 PRTS 自动代打，逐波演示最优 OOP 架构帮你通关？</span>
+            <strong>🤖 AUTO-PILOT 代理指挥建议</strong>
+            <span id="prts-offer-desc">架构师，本关已连续受挫 3 次。是否启动 AUTO-PILOT 自动演示，逐波演示最优 OOP 架构帮你通关？</span>
           </div>
         </div>
-        <button id="btn-prts-launch" class="tac-btn tac-btn-neko">🤖 启动 PRTS 自动代打</button>
+        <button id="btn-prts-launch" class="tac-btn tac-btn-neko">🤖 启动 AUTO-PILOT 自动演示</button>
       </div>
 
       <div class="result-actions">
@@ -444,7 +444,7 @@
       <div class="mv-head">
         <div class="mv-title-wrap">
           <span class="head-tag tag-gold">🎵 ENDING MV · 通关纪念彩蛋</span>
-          <span class="mv-song-name">《忘川彼岸 DJ · 副官天台换头实拍》➜ 代码科普尾声</span>
+          <span class="mv-song-name">《忘川彼岸 DJ · 领航员天台实拍彩蛋》➜ 代码科普尾声</span>
         </div>
         <div class="mv-head-btns">
           <button id="btn-mv-skip-dance" class="tac-btn tac-btn-sm">⏩ 跳到科普尾声</button>

@@ -280,7 +280,7 @@
       });
       $("#btn-prts-stop").addEventListener("click", () => {
         window.TacAudio.snap();
-        this.stopPrtsAutoPilot("已切换回博士手动指挥！");
+        this.stopPrtsAutoPilot("已切换回架构师手动指挥！");
       });
       $("#btn-result-mv").addEventListener("click", () => {
         $("#result-overlay").classList.remove("active");
@@ -390,9 +390,22 @@
         if (next) window.TacAudio.snap();
       };
       const hudBgmBtn = $("#btn-bgm-toggle");
-      if (hudBgmBtn) hudBgmBtn.addEventListener("click", handleBgmToggle);
+      if (hudBgmBtn) {
+        hudBgmBtn.addEventListener("click", handleBgmToggle);
+        hudBgmBtn.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          if (window.TacAudio && window.TacAudio.bgm && window.TacAudio.bgm.active) {
+            window.TacAudio.bgm.nextTrack();
+            this.updateBgmUI();
+            window.TacAudio.snap();
+          }
+        });
+      }
       const titleBgmBtn = $("#btn-title-bgm");
       if (titleBgmBtn) titleBgmBtn.addEventListener("click", handleBgmToggle);
+      if (window.TacAudio && window.TacAudio.bgm) {
+        window.TacAudio.bgm.onTrackChange = () => this.updateBgmUI();
+      }
       this.updateBgmUI();
 
       $("#btn-start-wave").addEventListener("click", () => {
@@ -1117,8 +1130,8 @@
       const isLive = mode === "live";
       const canEditNow = !isLive || !this.stage.lockInWave;
       $("#sa-title").textContent = isLive
-        ? "博士，场上已出现蓝盾单位，且未装备任何破盾芯片！"
-        : "博士，侦测到本波有蓝盾单位，但未装备破盾芯片！";
+        ? "架构师，场上已出现蓝盾单位，且未装备任何破盾芯片！"
+        : "架构师，侦测到本波有蓝盾单位，但未装备破盾芯片！";
       $("#sa-body").innerHTML = isLive
         ? `场上已刷新带有 <strong>🛡️ 蓝色能量护盾</strong> 的敌军！蓝盾存在时提供 <strong>50% 伤害减免</strong>（物伤、法伤均生效，且普通攻击无法击碎蓝盾）。<br />${canEditNow ? "当前场上没有任何炮台装入 <strong>⚡EMP 破盾芯片</strong>，可在右侧拖入 1 枚破盾芯片！" : "当前处于实战战中锁定阶段，本波暂无法修改芯片，请下波备战时务必在父类装入 <strong>⚡EMP</strong>！"}`
         : `本波包含带有 <strong>🛡️ 蓝色能量护盾</strong> 的敌军！护盾存在时会提供 <strong>50% 伤害减免</strong>（物伤、法伤均生效，且普通攻击无法击碎蓝盾）。<br />当前场上<strong>没有任何炮台</strong>在 <code>on_fire()</code> 中装备 <strong>⚡EMP 破盾芯片</strong>，用 <strong>⚡EMP</strong> 破盾还会触发过载真伤，建议先拖入 1 枚再开战！`;
@@ -1306,15 +1319,23 @@
     }
 
     updateBgmUI() {
-      const on = !!(window.TacAudio && window.TacAudio.bgm && window.TacAudio.bgm.active);
+      const bgm = window.TacAudio && window.TacAudio.bgm;
+      const on = !!(bgm && bgm.active);
+      const info = bgm && bgm.getTrackInfo ? bgm.getTrackInfo() : { index: 0, total: 6, isPlaylist: true };
       const hudBtn = $("#btn-bgm-toggle");
       const hudLbl = $("#hud-bgm-label");
       const titleBtn = $("#btn-title-bgm");
       const titleLbl = $("#title-bgm-label");
       if (hudBtn) hudBtn.classList.toggle("bgm-on", on);
-      if (hudLbl) hudLbl.textContent = on ? "BGM 开" : "BGM 关";
+      if (hudLbl) hudLbl.textContent = on ? (info.isPlaylist ? `BGM ${info.index + 1}/${info.total}` : "BGM 开") : "BGM 关";
       if (titleBtn) titleBtn.classList.toggle("bgm-on", on);
-      if (titleLbl) titleLbl.textContent = on ? "高燃背景音乐：已开启（战斗自动拉满）" : "高燃背景音乐：已关闭（点击允许开启）";
+      if (titleLbl) {
+        titleLbl.textContent = on
+          ? (info.isPlaylist
+              ? `背景音乐：已开启 · 顺序循环第 ${info.index + 1}/${info.total} 首（右键切歌）`
+              : "背景音乐：已开启（点击关闭）")
+          : "背景音乐（6 首循环）：已关闭（点击允许开启）";
+      }
     }
 
     updateBattleLockUI() {
@@ -1439,7 +1460,7 @@
       this.engine.speedMul = 2;
       $("#btn-speed").textContent = "2× ▶▶";
       $("#prts-live-banner").classList.remove("hidden");
-      $("#prts-live-text").textContent = "🤖 PRTS 代理指挥接管中：正在按最优 OOP 架构自动部署...";
+      $("#prts-live-text").textContent = "🤖 AUTO-PILOT 自动演示接管中：正在按最优 OOP 架构自动部署...";
       this.updateRewindHud();
       this.runPrtsWaveScript(0);
     }
@@ -1463,7 +1484,7 @@
       const execNext = () => {
         if (!this.prtsActive || this.engine.ended) return;
         if (stepIdx >= steps.length) {
-          $("#prts-live-text").textContent = `🤖 PRTS: 第 ${wIdx + 1} 波部署完成，启动迎战！`;
+          $("#prts-live-text").textContent = `🤖 AUTO-PILOT: 第 ${wIdx + 1} 波部署完成，启动迎战！`;
           this.prtsTimer = setTimeout(() => {
             if (!this.prtsActive || this.engine.ended) return;
             this.shieldAlertedWave = wIdx; // PRTS handles EMP cleanly without interrupting modal
@@ -2463,7 +2484,7 @@
       card.className = `result-card ${isWin ? "win" : "lose"}`;
       $("#result-icon").textContent = isWin ? "🏆" : "💥";
       $("#result-title").textContent = isWin
-        ? (wasPrts ? `${this.stage.code} · PRTS 代理通关` : `${this.stage.code} CLEARED`)
+        ? (wasPrts ? `${this.stage.code} · AUTO-PILOT 演示通关` : `${this.stage.code} CLEARED`)
         : "CORE BREACHED";
 
       this.lastResultWasDefeat = !isWin;
@@ -2516,7 +2537,7 @@
       const prtsBox = $("#prts-offer-box");
       prtsBox.classList.toggle("hidden", !showPrtsOffer);
       if (showPrtsOffer) {
-        $("#prts-offer-desc").textContent = `博士，本关已从头挑战失败 ${fails} 次（不含波次回溯）。是否启动 PRTS 自动代打，逐波演示最优 OOP 架构帮你通关？（可随时停止接管）`;
+        $("#prts-offer-desc").textContent = `架构师，本关已从头挑战失败 ${fails} 次（不含波次回溯）。是否启动 AUTO-PILOT 自动演示，逐波演示最优 OOP 架构帮你通关？（可随时停止接管）`;
       }
 
       // Stage 7 Victory Ending MV Easter Egg button!

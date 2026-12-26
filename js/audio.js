@@ -1,5 +1,14 @@
-/* 零依赖 Web Audio 战术塔防音效 + 高燃电子摇滚 BGM 引擎（内置 si-fa-mi-si-fa-mi-fa 动感主旋律，且支持可选 assets/bgm.mp3 替换） */
+/* 零依赖 Web Audio 战术塔防音效 + 6 首轻电音顺序循环 BGM 引擎（支持自动回退合成器） */
 (function () {
+  const BGM_PLAYLIST = [
+    "assets/bgm/track_01.mp3",
+    "assets/bgm/track_02.mp3",
+    "assets/bgm/track_03.mp3",
+    "assets/bgm/track_04.mp3",
+    "assets/bgm/track_05.mp3",
+    "assets/bgm/track_06.mp3",
+  ];
+
   // MIDI -> Hz
   function m2f(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
@@ -10,13 +19,16 @@
       this.host = audioHost;
       this.active = false;
       this.pausedForMv = false;
-      this.battleIntensity = false; // Prep: filtered stealth pulse | Wave Live: full high-energy lead & drums!
+      this.battleIntensity = false; // Prep: calmer volume | Wave Live: full energy!
       this.timerId = null;
       this.step = 0;
       this.nextNoteTime = 0;
       this.bpm = 148;
+      this.playlist = BGM_PLAYLIST;
+      this.trackIdx = 0;
       this.customEl = null;
-      this.useCustomFile = false;
+      this.usePlaylist = true;
+      this.onTrackChange = null;
       this.masterGain = null;
       this.noiseBuf = null;
 
@@ -55,6 +67,30 @@
 
     setBattleMode(isBattle) {
       this.battleIntensity = !!isBattle;
+      if (this.customEl) {
+        this.customEl.volume = this.battleIntensity ? 0.48 : 0.34;
+      }
+    }
+
+    getTrackInfo() {
+      return {
+        index: this.trackIdx,
+        total: this.playlist.length,
+        isPlaylist: this.usePlaylist,
+      };
+    }
+
+    nextTrack() {
+      if (!this.usePlaylist || !this.playlist.length) return;
+      this.trackIdx = (this.trackIdx + 1) % this.playlist.length;
+      if (this.customEl) {
+        this.customEl.src = this.playlist[this.trackIdx];
+        this.customEl.currentTime = 0;
+        if (this.active && !this.pausedForMv) {
+          this.customEl.play().catch(() => {});
+        }
+      }
+      if (this.onTrackChange) this.onTrackChange(this.getTrackInfo());
     }
 
     async setEnabled(on) {
@@ -81,31 +117,40 @@
     async startPlayback() {
       if (this.timerId || (this.customEl && !this.customEl.paused)) return;
 
-      // Optional user drop-in MP3 support: if assets/bgm.mp3 exists, play it seamlessly!
-      if (!this.customChecked) {
-        this.customChecked = true;
-        try {
-          if (window.location.protocol !== "file:") {
-            const res = await fetch("assets/bgm.mp3", { method: "HEAD" });
-            if (res.ok) this.useCustomFile = true;
-          }
-        } catch {}
-      }
-
-      if (this.useCustomFile) {
+      if (this.usePlaylist && this.playlist.length) {
         if (!this.customEl) {
-          this.customEl = new Audio("assets/bgm.mp3");
-          this.customEl.loop = true;
-          this.customEl.volume = 0.48;
+          const el = new Audio(this.playlist[this.trackIdx]);
+          el.preload = "auto";
+          el.volume = this.battleIntensity ? 0.48 : 0.34;
+          el.addEventListener("ended", () => {
+            if (!this.active || this.pausedForMv) return;
+            this.nextTrack();
+          });
+          el.addEventListener("error", () => {
+            // Fallback to built-in synth if audio files are unavailable
+            this.usePlaylist = false;
+            this.customEl = null;
+            if (this.onTrackChange) this.onTrackChange(this.getTrackInfo());
+            if (this.active && !this.pausedForMv) this._startSynth();
+          });
+          this.customEl = el;
         }
         try {
+          this.customEl.volume = this.battleIntensity ? 0.48 : 0.34;
           await this.customEl.play();
+          if (this.onTrackChange) this.onTrackChange(this.getTrackInfo());
           return;
         } catch {
-          this.useCustomFile = false;
+          this.usePlaylist = false;
+          this.customEl = null;
+          if (this.onTrackChange) this.onTrackChange(this.getTrackInfo());
         }
       }
 
+      this._startSynth();
+    }
+
+    _startSynth() {
       const ctx = this.ensureNodes();
       if (!ctx) return;
       this.step = 0;
