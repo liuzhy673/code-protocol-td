@@ -1321,20 +1321,17 @@
     updateBgmUI() {
       const bgm = window.TacAudio && window.TacAudio.bgm;
       const on = !!(bgm && bgm.active);
-      const info = bgm && bgm.getTrackInfo ? bgm.getTrackInfo() : { index: 0, total: 6, isPlaylist: true };
       const hudBtn = $("#btn-bgm-toggle");
       const hudLbl = $("#hud-bgm-label");
       const titleBtn = $("#btn-title-bgm");
       const titleLbl = $("#title-bgm-label");
       if (hudBtn) hudBtn.classList.toggle("bgm-on", on);
-      if (hudLbl) hudLbl.textContent = on ? (info.isPlaylist ? `BGM ${info.index + 1}/${info.total}` : "BGM 开") : "BGM 关";
+      if (hudLbl) hudLbl.textContent = on ? "BGM 开" : "BGM 关";
       if (titleBtn) titleBtn.classList.toggle("bgm-on", on);
       if (titleLbl) {
         titleLbl.textContent = on
-          ? (info.isPlaylist
-              ? `背景音乐：已开启 · 顺序循环第 ${info.index + 1}/${info.total} 首（右键切歌）`
-              : "背景音乐：已开启（点击关闭）")
-          : "背景音乐（6 首循环）：已关闭（点击允许开启）";
+          ? "背景音乐：已开启（战斗栏右键切歌）"
+          : "背景音乐：已关闭（点击允许开启）";
       }
     }
 

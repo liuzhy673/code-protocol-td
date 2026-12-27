@@ -25,7 +25,8 @@
       this.nextNoteTime = 0;
       this.bpm = 148;
       this.playlist = BGM_PLAYLIST;
-      this.trackIdx = 0;
+      // Pick a random starting track from the 6-song playlist, then loop sequentially from there
+      this.trackIdx = Math.floor(Math.random() * BGM_PLAYLIST.length);
       this.customEl = null;
       this.usePlaylist = true;
       this.onTrackChange = null;

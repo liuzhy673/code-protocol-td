@@ -1,6 +1,8 @@
 # CODE: PROTOCOL（代码防线协议）
 
-> 一款**纯拖拽、自顶向下 OOP 继承架构、全 7 关**的 CS 策略塔防科普游戏（支持单人离线与双人联机）。
+> **▶ 在线立即游玩（支持电脑 / 手机 / 双人跨网联机）：[https://liuzhy673.github.io/code-protocol-td/](https://liuzhy673.github.io/code-protocol-td/)**
+
+> 一款**纯拖拽、自顶向下 OOP 继承架构、7 主线关 + ∞ 无尽肉鸽**的 CS 策略塔防科普游戏（支持单人离线与双人联机）。
 > 玩家可通过右上角在 **「🎮 战术卡片」** 与 **「💻 交互式 Python 代码」** 间一键切换，在真实塔防博弈中直观理解 **函数 `def`、类与多态 `class`、继承 `class Sub(Parent)` / `super()`** 与 **`def main()`** 实例部署。
 
 ## 自顶向下 OOP 继承树（`class Character` → 4 大基础类 → 13 继承子类）
