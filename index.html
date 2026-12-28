@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CODE: PROTOCOL — 代码防线协议</title>
-  <link rel="stylesheet" href="style.css?v=20261228" />
+  <link rel="stylesheet" href="style.css?v=20261228b" />
 </head>
 <body>
   <!-- 开场封面 -->
@@ -168,9 +168,13 @@
         </div>
       </div>
 
-      <!-- 肉鸽无尽模式已激活协议栏（仅 PROTOCOL ∞ 显示） -->
+      <!-- 肉鸽无尽模式已激活协议栏 + 备战军费消耗商店（仅 PROTOCOL ∞ 显示） -->
       <div id="rogue-hud-bar" class="rogue-hud-bar hidden">
         <span class="rogue-best-tag" id="rogue-best-tag">🏆 最高 WAVE 0</span>
+        <div id="rogue-shop-btns" class="rogue-shop-btns">
+          <button id="btn-rogue-patch" class="tac-btn tac-btn-sm tac-btn-amber" title="消耗军费为全图所有家族注入永久 +8% 伤害补丁（价格递增）">⚡ 全员+8% (120🪙)</button>
+          <button id="btn-rogue-heal" class="tac-btn tac-btn-sm" title="消耗 180 军费修复基地核心 +1 点生命（上限最高可加固至 25）">❤️ 修核心+1 (180🪙)</button>
+        </div>
         <div id="rogue-active-list" class="rogue-active-list"></div>
       </div>
 
@@ -435,6 +439,13 @@
         <span id="rogue-draft-sub" class="mono-dim">已守住第 1 波 · 选择 1 项 OOP 协议注入系统</span>
       </div>
       <div id="rogue-draft-grid" class="rogue-draft-grid"></div>
+      <div class="rogue-draft-foot">
+        <div class="rogue-draft-foot-left">
+          <span id="rogue-draft-gold" class="rogue-draft-gold">🪙 当前军费: 0</span>
+          <button id="btn-rogue-reroll" class="tac-btn tac-btn-sm">🔄 刷新选项 (60🪙)</button>
+        </div>
+        <button id="btn-rogue-done" class="tac-btn tac-btn-primary hidden">▶ 完成构筑 · 进入备战</button>
+      </div>
     </div>
   </div>
 
@@ -465,12 +476,12 @@
     </div>
   </div>
 
-  <script src="js/audio.js?v=20261228"></script>
-  <script src="js/stages.js?v=20261228"></script>
-  <script src="js/sprites.js?v=20261228"></script>
-  <script src="js/td_engine.js?v=20261228"></script>
-  <script src="js/ending_mv.js?v=20261228"></script>
-  <script src="js/net.js?v=20261228"></script>
-  <script src="js/app.js?v=20261228"></script>
+  <script src="js/audio.js?v=20261228b"></script>
+  <script src="js/stages.js?v=20261228b"></script>
+  <script src="js/sprites.js?v=20261228b"></script>
+  <script src="js/td_engine.js?v=20261228b"></script>
+  <script src="js/ending_mv.js?v=20261228b"></script>
+  <script src="js/net.js?v=20261228b"></script>
+  <script src="js/app.js?v=20261228b"></script>
 </body>
 </html>

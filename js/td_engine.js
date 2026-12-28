@@ -119,6 +119,7 @@
         shieldBreakArc: 0,
         killHasteBonus: 0,
         executeBonus: 0,
+        allDmgMul: 1,
         archerDmgMul: 1,
         mageDmgMul: 1,
         barracksHpMul: 1,
@@ -678,6 +679,7 @@
       this.coreHp = snap.coreHp;
       this.waveIdx = snap.waveIdx;
       this.displayWaveIdx = snap.waveIdx;
+      if (snap.rogueBuffs) this.rogueBuffs = { ...snap.rogueBuffs };
       this.waveActive = false;
       this.paused = false;
       this.ended = false;
@@ -945,6 +947,7 @@
 
       let finalDmg = base * dmgMul;
       if (this.rogueBuffs) {
+        finalDmg *= (this.rogueBuffs.allDmgMul || 1);
         if (dmgType === "magic") finalDmg *= (this.rogueBuffs.mageDmgMul || 1);
         else if (kind === "shot") finalDmg *= (this.rogueBuffs.archerDmgMul || 1);
       }
@@ -957,7 +960,8 @@
         }
       } else {
         // Physical
-        const armor = opts.ignoreArmor ? 0 : (enemy.armor || 0);
+        const rawArmor = enemy.armor || 0;
+        const armor = opts.ignoreArmor ? 0 : Math.max(0, Math.round(rawArmor * (opts.armorScale != null ? opts.armorScale : 1) - (opts.armorPierce || 0)));
         finalDmg = Math.max(armor >= 22 ? 1 : 2, Math.round(finalDmg - armor));
         if (armor >= 18 && finalDmg <= 5) {
           this.burstParticles(enemy.x, enemy.y, "#cbd5e1", 4);
@@ -1096,7 +1100,7 @@
             .slice(0, lavaCap);
           for (const e of victims) {
             e.lavaCd = 0.38;
-            let dmg = Math.max(2, Math.round(lavaDmgBase - (e.armor || 0) * 0.68));
+            let dmg = Math.max(2, Math.round(lavaDmgBase - (e.armor || 0) * 0.50));
             if (e.shield > 0) {
               e.shield = Math.max(0, e.shield - 3);
               dmg = Math.max(1, Math.round(dmg * shMul));
@@ -1185,6 +1189,7 @@
                 applyStun: p.applyStun,
                 stunDur: p.stunDur,
                 armorShred: p.armorShred,
+                armorPierce: p.armorPierce,
                 frostChill: p.frostChill,
               });
             }
@@ -1279,7 +1284,7 @@
                 .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y))
                 .slice(0, blastCap);
               for (const e of victims) {
-                this.applyDamage(e, "shell", { rawDmg: 95, dmgType: "physical", applyStun: true, stunDur: 0.65 });
+                this.applyDamage(e, "shell", { rawDmg: 115, dmgType: "physical", armorScale: 0.45, applyStun: true, stunDur: 0.75 });
               }
             }
           }
@@ -1505,19 +1510,19 @@
       const isStun = t.classId === "stun_archer";
       const isPierce = t.classId === "pierce_archer";
 
-      const triggerStun = isStun && t.shotCount % 3 === 0;
+      const triggerStun = isStun && t.shotCount % 2 === 0;
       if (triggerStun) {
         this.traceSkill(pad, t.classId);
         this.spawnRing(tgt.x, tgt.y, "#facc15", 34);
       }
 
-      const baseMul = (isRapid ? 1.02 : isStun ? 1.24 : isPierce ? 1.16 : 1.0) * condMul;
+      const baseMul = (isRapid ? 1.08 : isStun ? 1.28 : isPierce ? 1.16 : 1.0) * condMul;
       this.fireArrow(pad, t, tgt, actualChip, baseMul, triggerStun, isPierce);
 
       if (isRapid) {
         this.traceSkill(pad, t.classId);
         // RapidArcher follow-up arrow is always a physical shot so EMP slot immediately chains into damage!
-        t.burstQueue.push({ kind: "shot", mul: 0.95, delay: 0.08 });
+        t.burstQueue.push({ kind: "shot", mul: 1.05, delay: 0.08 });
       }
       if (isPierce) {
         this.traceSkill(pad, t.classId);
@@ -1560,7 +1565,8 @@
         dmgMul,
         applyStun,
         stunDur: 1.15,
-        armorShred: applyStun ? 8 : 0,
+        armorShred: applyStun ? 10 : 0,
+        armorPierce: t.classId === "rapid_archer" ? 5 : 0,
         applyBleed,
         speed: 640,
         color: col,

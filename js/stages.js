@@ -17,15 +17,15 @@
     empShieldBreak: 54,          // EMP 单次破盾值（破盾时额外触发过载电击伤）
 
     // 3. 基础伤害与技能倍率
-    archerShotDmg: 22,           // 弓箭单发基础物伤
+    archerShotDmg: 23,           // 弓箭单发基础物伤
     sniperDmgMul: 3.1,           // 重狙弓穿甲狙击倍率
     mageArcaneDmg: 25,           // 法师单发基础法伤
-    lightningChainDmg: 46,       // 雷电法连锁闪电伤害
-    fireBurnDps: 18,             // 烈焰法持续灼烧每秒法伤
-    iceSlowFactor: 0.40,         // 寒冰法减速后剩余移速比例（0.50 = 减速 50%）
-    cannonShellDmg: 48,          // 重炮高爆弹基础物伤
-    lavaImpactMul: 0.80,         // 焦土炮初爆倍率
-    lavaPoolTickDmg: 8,         // 焦土炮地面每跳基础伤害
+    lightningChainDmg: 50,       // 雷电法连锁闪电伤害
+    fireBurnDps: 22,             // 烈焰法持续灼烧每秒法伤
+    iceSlowFactor: 0.50,         // 寒冰法减速后剩余移速比例（0.50 = 减速 50%）
+    cannonShellDmg: 50,          // 重炮高爆弹基础物伤
+    lavaImpactMul: 0.82,         // 焦土炮初爆倍率
+    lavaPoolTickDmg: 10,         // 焦土炮地面每跳基础伤害
     clusterBonusMul: 0.68,       // 集束炮二次分裂伤害倍率
     quakeStunDur: 0.50,          // 震荡炮眩晕时长（秒）
   };
@@ -161,8 +161,8 @@
       role: "高速双矢", color: "#38bdf8", cost: 75, range: 200,
       damageType: "physical", parent: "archer", children: [],
       primaryMethod: { sig: "on_fire(self):", inheritedFrom: "archer", slots: 0, chipPalette: [] },
-      skillCode: "self.double_shot(speed=1.65)",
-      skillIco: "⏩", skillName: "速射连矢", skillDesc: "攻速提升 65% + 每轮额外追加 1 支连射箭",
+      skillCode: "self.double_shot(speed=1.65, ap=5)",
+      skillIco: "⏩", skillName: "速射连矢", skillDesc: "攻速提升 65% + 每轮追加连射箭，并附带 5 点轻穿甲",
     },
     sniper_archer: {
       id: "sniper_archer", name: "class SniperArcher(Archer)", short: "SniperArcher", cn: "重狙弓", ico: "🎯",
@@ -177,8 +177,8 @@
       role: "眩晕削甲", color: "#facc15", cost: 75, range: 205,
       damageType: "physical", parent: "archer", children: [],
       primaryMethod: { sig: "on_fire(self):", inheritedFrom: "archer", slots: 0, chipPalette: [] },
-      skillCode: "self.concuss(stun=1.15, armor=-8)",
-      skillIco: "💫", skillName: "震荡眩晕箭", skillDesc: "每 3 箭眩晕目标 1.15s 并永久削减物甲 -8",
+      skillCode: "self.concuss(every=2, stun=1.15, armor=-10)",
+      skillIco: "💫", skillName: "震荡眩晕箭", skillDesc: "每 2 箭眩晕目标 1.15s 并永久削减物甲 -10",
     },
     pierce_archer: {
       id: "pierce_archer", name: "class PierceArcher(Archer)", short: "PierceArcher", cn: "贯穿弓", ico: "🏹",
@@ -631,7 +631,7 @@
     {
       id: 8, code: "PROTOCOL ∞", short: "∞·肉鸽", icon: "∞", concept: "肉鸽无尽 · 三选一构筑",
       isEndless: true,
-      hasEconomy: true, lockInWave: true, prepSeconds: 120, coreHp: 6, startGold: 240,
+      hasEconomy: true, lockInWave: true, prepSeconds: 120, coreHp: 18, startGold: 240,
       waveStipend: 135,
       unlockedClasses: [
         "archer", "rapid_archer", "sniper_archer", "stun_archer", "pierce_archer",

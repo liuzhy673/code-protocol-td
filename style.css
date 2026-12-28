@@ -1322,6 +1322,53 @@ body.wave-live .canvas-stage {
   flex-shrink: 0;
 }
 .rogue-active-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rogue-shop-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.rogue-shop-btns .tac-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.rogue-draft-foot {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rogue-draft-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rogue-draft-gold {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.rogue-pick-btn.picked {
+  border-color: var(--emerald);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16), #0a1412);
+  opacity: 0.78;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+.rogue-pick-btn.picked .rp-cta { color: #6ee7b7; }
+.rogue-pick-btn:disabled:not(.picked) {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
 .rogue-pill {
   font-family: var(--mono);
   font-size: 12px;

@@ -38,6 +38,7 @@
       this.cleared = this.loadCleared();
       this.bestEndlessWave = this.loadEndlessBest();
       this.roguePicks = [];
+      this.roguePatchCount = 0;
       this.seenTips = new Set();
       this.stageIdx = 0;
       this.stage = null;
@@ -268,6 +269,15 @@
         $("#result-overlay").classList.remove("active");
         this.rewindCurrentWave();
       });
+
+      const roguePatchBtn = $("#btn-rogue-patch");
+      if (roguePatchBtn) {
+        roguePatchBtn.addEventListener("click", () => this.buyRoguePatch());
+      }
+      const rogueHealBtn = $("#btn-rogue-heal");
+      if (rogueHealBtn) {
+        rogueHealBtn.addEventListener("click", () => this.buyRogueHeal());
+      }
 
       $("#btn-prts-launch").addEventListener("click", () => {
         $("#result-overlay").classList.remove("active");
@@ -954,6 +964,7 @@
         this.stage.waves = [window.generateEndlessWave(0), window.generateEndlessWave(1)];
       }
       this.roguePicks = [];
+      this.roguePatchCount = 0;
       $("#rogue-draft-overlay").classList.remove("active");
       this.gold = this.stage.startGold || 0;
       this.waveIdx = 0;
@@ -1000,6 +1011,7 @@
       this.renderStageTabs();
       this.renderAllPanels();
       this.updateStartWaveBtn();
+      this.captureWaveSnapshot();
 
       if (this.stage.prepSeconds > 0 && (!coopOpts || coopOpts.role === 1)) {
         this.startPrepTimer(this.stage.prepSeconds);
@@ -1046,6 +1058,40 @@
       }
     }
 
+    getRoguePatchCost() {
+      return 120 + this.roguePatchCount * 40;
+    }
+
+    buyRoguePatch() {
+      if (!this.stage || !this.stage.isEndless || this.isLocked()) return;
+      const cost = this.getRoguePatchCost();
+      if (this.gold < cost) return;
+      this.spendGold(cost);
+      this.roguePatchCount++;
+      this.engine.rogueBuffs.allDmgMul = +((this.engine.rogueBuffs.allDmgMul || 1) * 1.08).toFixed(3);
+      this.roguePicks.push({
+        id: `prep_patch_${this.roguePatchCount}`,
+        code: `All.dmg *= 1.08`,
+        desc: `备战热修补丁 #${this.roguePatchCount}：全家族所有炮台伤害永久 +8%`,
+      });
+      window.TacAudio.upgradePulse();
+      this.renderRogueHud();
+      this.showPingToast(`⚡ 全员伤害补丁 +8% 已注入！（当前总倍率 ${Math.round(this.engine.rogueBuffs.allDmgMul * 100)}%）`);
+    }
+
+    buyRogueHeal() {
+      if (!this.stage || !this.stage.isEndless || this.isLocked()) return;
+      const cost = 180;
+      const maxCap = 25;
+      if (this.gold < cost || this.engine.coreHp >= maxCap) return;
+      this.spendGold(cost);
+      this.engine.coreHp = Math.min(maxCap, this.engine.coreHp + 1);
+      this.updateCoreHud(this.engine.coreHp, this.engine.maxCoreHp);
+      window.TacAudio.upgradePulse();
+      this.renderRogueHud();
+      this.showPingToast(`❤️ 核心修复成功！当前生命 ${this.engine.coreHp}/${maxCap}`);
+    }
+
     renderRogueHud() {
       const bar = $("#rogue-hud-bar");
       if (!bar) return;
@@ -1054,6 +1100,23 @@
       if (!isEnd) return;
       const bestEl = $("#rogue-best-tag");
       if (bestEl) bestEl.textContent = `🏆 最高 WAVE ${this.bestEndlessWave}`;
+
+      const locked = this.isLocked();
+      const patchBtn = $("#btn-rogue-patch");
+      if (patchBtn) {
+        const pCost = this.getRoguePatchCost();
+        const mulPct = Math.round(((this.engine && this.engine.rogueBuffs && this.engine.rogueBuffs.allDmgMul) || 1) * 100);
+        patchBtn.textContent = mulPct > 100 ? `⚡ 全员+8% (${pCost}🪙 · ${mulPct}%)` : `⚡ 全员+8% (${pCost}🪙)`;
+        patchBtn.disabled = locked || this.gold < pCost;
+      }
+      const healBtn = $("#btn-rogue-heal");
+      if (healBtn) {
+        const maxCap = 25;
+        const atCap = this.engine && this.engine.coreHp >= maxCap;
+        healBtn.textContent = atCap ? "❤️ 核心已满(25)" : "❤️ 修核心+1 (180🪙)";
+        healBtn.disabled = locked || atCap || this.gold < 180;
+      }
+
       const list = $("#rogue-active-list");
       if (list) {
         list.innerHTML = this.roguePicks.length === 0
@@ -1063,55 +1126,150 @@
     }
 
     openRogueDraft(clearedWaveNum) {
-      const pool = (window.ROGUELIKE_AUGMENTS || []).slice();
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      const choices = pool.slice(0, 3);
-      $("#rogue-draft-sub").textContent = `已守住第 ${clearedWaveNum} 波 · 选择 1 项 OOP 协议注入系统`;
-      const grid = $("#rogue-draft-grid");
-      grid.innerHTML = choices
-        .map((aug, i) => `
-          <button class="rogue-pick-btn" data-aug="${i}">
-            <span class="rp-tag">${aug.tag}</span>
-            <span class="rp-code" style="color:${aug.accent}">${aug.code}</span>
-            <span class="rp-name">${aug.name}</span>
-            <span class="rp-desc">${aug.desc}</span>
-            <span class="rp-cta">▶ 注入协议</span>
-          </button>`)
-        .join("");
-      grid.querySelectorAll("[data-aug]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const aug = choices[Number(btn.dataset.aug)];
-          if (!aug) return;
-          window.TacAudio.upgradePulse();
-          aug.apply(this.engine.rogueBuffs, {
-            grantSupply: (goldAmt, hpAmt) => {
-              this.addGold(goldAmt);
-              this.engine.coreHp = Math.min(this.engine.maxCoreHp + 2, this.engine.coreHp + hpAmt);
-              this.updateCoreHud(this.engine.coreHp, this.engine.maxCoreHp);
-            },
-          });
-          this.roguePicks.push(aug);
-          // Refresh barracks soldiers if Barracks HP augment was picked
-          if (aug.id === "buff_barracks") {
-            this.engine.pads.forEach((p) => {
-              if (p.tower && getBaseFamily(p.tower.classId) === "barracks") {
-                this.engine.respawnAllSoldiersForPad(p);
-              }
-            });
-          }
-          $("#rogue-draft-overlay").classList.remove("active");
-          this.renderRogueHud();
-          this.showPingToast(`已注入协议：${aug.code}（${aug.name}）`);
-          if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
-            this.startPrepTimer(this.stage.prepSeconds);
-          } else {
-            this.updateStartWaveBtn();
-          }
+      let rerolls = 0;
+      let pickedIndices = new Set();
+      let choices = [];
+
+      const rollChoices = () => {
+        const pool = (window.ROGUELIKE_AUGMENTS || []).slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        choices = pool.slice(0, 3);
+        pickedIndices = new Set();
+      };
+
+      const finishDraft = () => {
+        $("#rogue-draft-overlay").classList.remove("active");
+        this.renderRogueHud();
+        this.captureWaveSnapshot();
+        if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
+          this.startPrepTimer(this.stage.prepSeconds);
+        } else {
+          this.updateStartWaveBtn();
+        }
+      };
+
+      const applyAug = (aug) => {
+        window.TacAudio.upgradePulse();
+        aug.apply(this.engine.rogueBuffs, {
+          grantSupply: (goldAmt, hpAmt) => {
+            this.addGold(goldAmt);
+            this.engine.coreHp = Math.min(25, this.engine.coreHp + hpAmt);
+            this.updateCoreHud(this.engine.coreHp, this.engine.maxCoreHp);
+          },
         });
-      });
+        this.roguePicks.push(aug);
+        if (aug.id === "buff_barracks") {
+          this.engine.pads.forEach((p) => {
+            if (p.tower && getBaseFamily(p.tower.classId) === "barracks") {
+              this.engine.respawnAllSoldiersForPad(p);
+            }
+          });
+        }
+        this.renderRogueHud();
+      };
+
+      const getExtraBuyCost = () => (pickedIndices.size === 1 ? 160 : 240);
+      const getRerollCost = () => 60 + rerolls * 30;
+
+      const renderDraft = () => {
+        const pickedCount = pickedIndices.size;
+        const extraCost = getExtraBuyCost();
+        const rerollCost = getRerollCost();
+
+        $("#rogue-draft-sub").textContent = pickedCount === 0
+          ? `已守住第 ${clearedWaveNum} 波 · 免费选择 1 项 OOP 协议（可选完再加购或先刷新）`
+          : `已注入 ${pickedCount} 项协议 · 可花 ${extraCost}🪙 额外加购剩余协议，或点右下角进入备战`;
+        $("#rogue-draft-gold").textContent = `🪙 当前军费: ${this.gold}`;
+
+        const rerollBtn = $("#btn-rogue-reroll");
+        if (rerollBtn) {
+          rerollBtn.textContent = `🔄 刷新三选一 (${rerollCost}🪙)`;
+          rerollBtn.disabled = pickedCount > 0 || this.gold < rerollCost;
+          rerollBtn.classList.toggle("hidden", pickedCount > 0);
+        }
+        const doneBtn = $("#btn-rogue-done");
+        if (doneBtn) {
+          doneBtn.classList.toggle("hidden", pickedCount === 0);
+        }
+
+        const grid = $("#rogue-draft-grid");
+        grid.innerHTML = choices
+          .map((aug, i) => {
+            const isPicked = pickedIndices.has(i);
+            const isExtra = pickedCount > 0 && !isPicked;
+            const cantAfford = isExtra && this.gold < extraCost;
+            const cta = isPicked
+              ? "✔ 已注入本局系统"
+              : isExtra
+                ? `🪙 ${extraCost} 额外加购此协议`
+                : "▶ 免费注入协议";
+            return `
+              <button class="rogue-pick-btn ${isPicked ? "picked" : ""}" data-aug="${i}" ${(isPicked || cantAfford) ? "disabled" : ""}>
+                <span class="rp-tag">${aug.tag}</span>
+                <span class="rp-code" style="color:${aug.accent}">${aug.code}</span>
+                <span class="rp-name">${aug.name}</span>
+                <span class="rp-desc">${aug.desc}</span>
+                <span class="rp-cta">${cta}</span>
+              </button>`;
+          })
+          .join("");
+
+        grid.querySelectorAll("[data-aug]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.aug);
+            const aug = choices[idx];
+            if (!aug || pickedIndices.has(idx)) return;
+            if (pickedIndices.size === 0) {
+              pickedIndices.add(idx);
+              applyAug(aug);
+              this.showPingToast(`已注入协议：${aug.code}（${aug.name}）`);
+              // If player can't afford extra buy (160 gold), close smoothly right away!
+              if (this.gold < getExtraBuyCost()) {
+                finishDraft();
+              } else {
+                renderDraft();
+              }
+            } else {
+              const cost = getExtraBuyCost();
+              if (this.gold < cost) return;
+              this.spendGold(cost);
+              pickedIndices.add(idx);
+              applyAug(aug);
+              this.showPingToast(`💎 额外加购成功：${aug.code}（-${cost}🪙）`);
+              if (pickedIndices.size >= choices.length || this.gold < getExtraBuyCost()) {
+                finishDraft();
+              } else {
+                renderDraft();
+              }
+            }
+          });
+        });
+      };
+
+      const rerollBtn = $("#btn-rogue-reroll");
+      if (rerollBtn) {
+        rerollBtn.onclick = () => {
+          if (pickedIndices.size > 0) return;
+          const cost = getRerollCost();
+          if (this.gold < cost) return;
+          this.spendGold(cost);
+          rerolls++;
+          rollChoices();
+          renderDraft();
+        };
+      }
+      const doneBtn = $("#btn-rogue-done");
+      if (doneBtn) {
+        doneBtn.onclick = () => {
+          if (pickedIndices.size > 0) finishDraft();
+        };
+      }
+
+      rollChoices();
+      renderDraft();
       $("#rogue-draft-overlay").classList.add("active");
     }
 
@@ -1346,17 +1504,20 @@
         this.engine.selectedPadId = null;
         this.renderPadDrawer();
       }
+      this.renderRogueHud();
     }
 
     spendGold(amt) {
       this.gold = Math.max(0, this.gold - amt);
       window.TacAudio.coin();
       this.updateGoldHud();
+      this.renderRogueHud();
     }
 
     addGold(amt) {
       this.gold += amt;
       this.updateGoldHud();
+      this.renderRogueHud();
     }
 
     updateGoldHud() { $("#hud-gold").textContent = String(this.gold); }
@@ -1404,6 +1565,9 @@
         gold: this.gold,
         coreHp: this.engine.coreHp,
         classes: clonedClasses,
+        rogueBuffs: this.engine.rogueBuffs ? { ...this.engine.rogueBuffs } : null,
+        roguePicks: this.roguePicks ? [...this.roguePicks] : [],
+        roguePatchCount: this.roguePatchCount || 0,
         pads: this.engine.pads.map((p) => ({
           id: p.id,
           classId: p.tower ? p.tower.classId : null,
@@ -1421,11 +1585,16 @@
 
       const restoredClasses = {};
       for (const k of Object.keys(snap.classes)) {
-        restoredClasses[k] = { primary: [...snap.classes[k].primary] };
+        restoredClasses[k] = {
+          primary: [...snap.classes[k].primary],
+          ...(snap.classes[k].targetMode ? { targetMode: snap.classes[k].targetMode } : {}),
+        };
       }
       this.classes = restoredClasses;
       this.gold = snap.gold;
       this.waveIdx = snap.waveIdx;
+      this.roguePicks = snap.roguePicks ? [...snap.roguePicks] : [];
+      this.roguePatchCount = snap.roguePatchCount || 0;
       this.selectedPad = null;
       this.shieldAlertedWave = -1;
 
@@ -1440,11 +1609,12 @@
       this.updateRewindHud();
       this.updateWaveHud();
       this.updateBattleLockUI();
+      this.renderRogueHud();
       this.renderAllPanels();
       this.updateStartWaveBtn();
       if (this.stage.prepSeconds > 0) this.startPrepTimer(this.stage.prepSeconds);
       window.TacAudio.deploy();
-      this.showPingToast(`🔄 战术回溯成功！已退回第 ${this.waveIdx + 1} 波备战（剩余 ${this.rewindsLeft} 次）`);
+      this.showPingToast(`🔄 已回溯至第 ${this.waveIdx + 1} 波备战前（军费已全额退回至 ${this.gold}🪙，剩余 ${this.rewindsLeft}/${this.maxRewinds} 次）`);
     }
 
     /* ===== PRTS Auto-Pilot (After 3 Defeats on Any Stage!) ===== */
@@ -1636,7 +1806,9 @@
       this.stopPrepTimer();
       this.prepTimeLeft = 0;
       this.updateTimerVisual();
-      this.captureWaveSnapshot();
+      if (!this.waveStartSnapshot || this.waveStartSnapshot.waveIdx !== this.waveIdx) {
+        this.captureWaveSnapshot();
+      }
       if (this.coop.active && this.coop.role === 1) {
         this.coop.ready = { 1: false, 2: false };
         this.updateCoopHud();
@@ -1681,6 +1853,7 @@
         this.openRogueDraft(clearedIdx + 1);
         return;
       }
+      this.captureWaveSnapshot();
       if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
         this.startPrepTimer(this.stage.prepSeconds);
       } else {
