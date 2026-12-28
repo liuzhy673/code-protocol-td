@@ -2924,7 +2924,7 @@
                   <div class="lbb-top"><span>${b.badge}</span><span>${w ? "✔ 首杀已被领完" : "🔥 首杀悬赏中"}</span></div>
                   <div class="lbb-title">${b.title}</div>
                   <div class="lbb-prize">${b.prize}</div>
-                  <div class="lbb-winner">${w ? `🏆 已被「${String(w.name || "").replace(/[<>&]/g, "")}」拿下（WAVE ${w.waves} · 已领完）` : "暂无首杀 · 第 1 位经引擎验真过 20 波自动锁定！"}</div>
+                  <div class="lbb-winner">${w ? `🏆 已被「${String(w.name || "").replace(/[<>&]/g, "")}」拿下（WAVE ${w.waves} · 已领完）` : "暂无首杀 · 第 1 位经引擎验真过 10 波自动锁定！"}</div>
                 </div>`;
             })
             .join("");

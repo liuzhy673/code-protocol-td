@@ -14,7 +14,7 @@
     API_URL: "https://code-protocol-leaderboard.emilialiu778.workers.dev",
     // 首杀悬赏目标（仅设 1 项，全网首位达标者独享，领完即止）
     BOUNTIES: [
-      { id: "bounty_w20", wave: 20, title: "全网首杀 · 破境架构师", prize: "🧋 蜜桃四季春 × 1 杯（仅限第 1 人 · 领完即止）", badge: "WAVE 20+ 首杀" },
+      { id: "bounty_w10", wave: 10, title: "全网首杀 · 破境架构师", prize: "🧋 蜜桃四季春 × 1 杯（仅限第 1 人 · 领完即止）", badge: "WAVE 10+ 首杀" },
     ],
   };
 

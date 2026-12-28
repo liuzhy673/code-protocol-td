@@ -4036,7 +4036,7 @@ if (typeof globalThis.performance === "undefined") {
 const ReplayKit = globalThis.ReplayKit;
 
 const BOUNTY_WAVES = [
-  { id: "bounty_w20", wave: 20, prize: "🧋 蜜桃四季春 × 1 杯" },
+  { id: "bounty_w10", wave: 10, prize: "🧋 蜜桃四季春 × 1 杯" },
 ];
 
 function makeClaimCode() {
