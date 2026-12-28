@@ -23,9 +23,9 @@ if (typeof globalThis.performance === "undefined") {
    * ============================================================================ */
   const BALANCE_CONFIG = {
     // 1. 群伤 / 群体效果最大命中人数上限（设为 999 表示无上限）
-    cannonMaxTargets: 3,         // 重炮台（含焦土/震荡/集束）单发炮弹最多命中敌人数
-    lavaPoolMaxTargets: 3,       // 焦土炮熔岩地面每次灼烧最多命中敌人数
-    vanguardBlastMaxTargets: 3,  // 爆破营士兵阵亡自爆最多命中敌人数
+    cannonMaxTargets: 4,         // 重炮台（含焦土/震荡/集束）单发炮弹最多命中敌人数
+    lavaPoolMaxTargets: 4,       // 焦土炮熔岩地面每次灼烧最多命中敌人数
+    vanguardBlastMaxTargets: 4,  // 爆破营士兵阵亡自爆最多命中敌人数
     iceSlowMaxTargets: 4,        // 寒冰法范围减速 / 寒霜脉冲最多影响敌人数
     lightningMaxTargets: 3,      // 雷电法连锁闪电最多弹射敌人数
     pierceExtraTargets: 2,       // 贯穿弓额外贯穿目标数（主目标 + 2 = 3 名）
@@ -39,13 +39,13 @@ if (typeof globalThis.performance === "undefined") {
     sniperDmgMul: 3.1,           // 重狙弓穿甲狙击倍率
     mageArcaneDmg: 25,           // 法师单发基础法伤
     lightningChainDmg: 50,       // 雷电法连锁闪电伤害
-    fireBurnDps: 22,             // 烈焰法持续灼烧每秒法伤
+    fireBurnDps: 20,             // 烈焰法持续灼烧每秒法伤
     iceSlowFactor: 0.50,         // 寒冰法减速后剩余移速比例（0.50 = 减速 50%）
-    cannonShellDmg: 50,          // 重炮高爆弹基础物伤
-    lavaImpactMul: 0.82,         // 焦土炮初爆倍率
-    lavaPoolTickDmg: 10,         // 焦土炮地面每跳基础伤害
-    clusterBonusMul: 0.68,       // 集束炮二次分裂伤害倍率
-    quakeStunDur: 0.50,          // 震荡炮眩晕时长（秒）
+    cannonShellDmg: 56,          // 重炮高爆弹基础物伤
+    lavaImpactMul: 0.85,         // 焦土炮初爆倍率
+    lavaPoolTickDmg: 11,         // 焦土炮地面每跳基础伤害
+    clusterBonusMul: 0.72,       // 集束炮二次分裂伤害倍率
+    quakeStunDur: 0.62,          // 震荡炮眩晕时长（秒）
   };
 
   const CHIPS = {
@@ -815,7 +815,9 @@ if (typeof globalThis.performance === "undefined") {
   const H = 540;
 
   function dist(ax, ay, bx, by) {
-    return Math.hypot(bx - ax, by - ay);
+    const dx = bx - ax;
+    const dy = by - ay;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -964,6 +966,7 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     traceFire(pad, classId, slotIdx) {
+      if (this.headless) return;
       const now = this.time;
       const base = getBaseFamily(classId);
       const ownerCls = this.getOwnerConfig(pad.owner).classes || {};
@@ -974,6 +977,7 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     traceSkill(pad, classId) {
+      if (this.headless) return;
       const now = this.time;
       this.execTrace.skillByClass[classId] = now;
       this.execTrace.padPulse[pad.id] = { kind: "skill", at: now };
@@ -997,7 +1001,7 @@ if (typeof globalThis.performance === "undefined") {
       const maxR = (sch && sch.range) || 165;
       let dx = rawX - pad.x;
       let dy = rawY - pad.y;
-      const d = Math.hypot(dx, dy);
+      const d = Math.sqrt(dx * dx + dy * dy);
       if (d > maxR) {
         dx = (dx / d) * maxR;
         dy = (dy / d) * maxR;
@@ -1104,7 +1108,7 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     startLoop() {
-      const FIXED_DT = 0.02; // 50Hz fixed physics tick for bit-exact deterministic replay across all refresh rates & speeds
+      const FIXED_DT = 0.04; // 25Hz fixed physics tick (matches balance_test.js & cloud checkpoint verifier)
       this._simAcc = 0;
       const tick = (ts) => {
         const rawDt = Math.min(0.05, Math.max(0, (ts - this._lastTs) / 1000));
@@ -1641,6 +1645,7 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     spawnRing(x, y, color, maxR = 46, kind = "normal") {
+      if (this.headless) return;
       this.rings.push({ x, y, r: 8, maxR, color, kind, life: kind === "quake" || kind === "frost" ? 0.52 : 0.42, maxLife: kind === "quake" || kind === "frost" ? 0.52 : 0.42 });
       if (this.coopMode && this.myRole === 1 && this.pendingEvents.length < 24) {
         this.pendingEvents.push({ k: "ring", x: Math.round(x), y: Math.round(y), r: maxR, c: color });
@@ -1648,16 +1653,19 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     spawnMuzzle(x, y, angle, color, size = 14) {
+      if (this.headless) return;
       if (this.muzzles.length > 36) this.muzzles.shift();
       this.muzzles.push({ x, y, angle, color, size, life: 0.14, maxLife: 0.14 });
     }
 
     spawnSlash(x, y, angle, color) {
+      if (this.headless) return;
       if (this.slashes.length > 32) this.slashes.shift();
       this.slashes.push({ x, y, angle, color, life: 0.18, maxLife: 0.18 });
     }
 
     spawnFloatText(x, y, text, color = "#fef08a", size = 12) {
+      if (this.headless) return;
       if (this.floatTexts.length > 26) this.floatTexts.shift();
       this.floatTexts.push({
         x: x + (Math.random() - 0.5) * 14,
@@ -1672,6 +1680,7 @@ if (typeof globalThis.performance === "undefined") {
     }
 
     burstParticles(x, y, color, count = 8, style = "spark") {
+      if (this.headless) return;
       if (this.particles.length > 260) {
         this.particles.splice(0, this.particles.length - 220);
       }
@@ -1767,7 +1776,7 @@ if (typeof globalThis.performance === "undefined") {
                 .filter((o) => o.alive && o.id !== enemy.id && dist(enemy.x, enemy.y, o.x, o.y) <= 125)
                 .slice(0, 2);
               for (const o of others) {
-                this.beams.push({ x1: enemy.x, y1: enemy.y, x2: o.x, y2: o.y, color: "#00e5ff", kind: "lightning", seed: Math.random() * 1000, life: 0.24, maxLife: 0.24 });
+                if (!this.headless) this.beams.push({ x1: enemy.x, y1: enemy.y, x2: o.x, y2: o.y, color: "#00e5ff", kind: "lightning", seed: Math.random() * 1000, life: 0.24, maxLife: 0.24 });
                 o.hp -= arcDmg;
                 o.hitFlash = 0.1;
                 this.checkDeath(o);
@@ -1809,7 +1818,7 @@ if (typeof globalThis.performance === "undefined") {
         finalDmg *= 1 + dmgBonus;
       }
       if (dmgType === "magic") {
-        if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.28;
+        if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.18;
         finalDmg = Math.max(enemy.magicRes >= 0.85 ? 1 : 3, Math.round(finalDmg * (1 - (enemy.magicRes || 0))));
         if (enemy.magicRes >= 0.65) {
           this.burstParticles(enemy.x, enemy.y, "#c084fc", 4);
@@ -1894,42 +1903,44 @@ if (typeof globalThis.performance === "undefined") {
       if (this.shake > 0) this.shake = Math.max(0, this.shake - rawDt * 28);
       if (this.coreFlash > 0) this.coreFlash = Math.max(0, this.coreFlash - rawDt * 2.2);
 
-      for (let i = this.rings.length - 1; i >= 0; i--) {
-        const r = this.rings[i];
-        r.life -= rawDt;
-        r.r = 8 + (r.maxR - 8) * (1 - r.life / r.maxLife);
-        if (r.life <= 0) this.rings.splice(i, 1);
-      }
-      for (let i = this.beams.length - 1; i >= 0; i--) {
-        this.beams[i].life -= rawDt;
-        if (this.beams[i].life <= 0) this.beams.splice(i, 1);
-      }
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const pt = this.particles[i];
-        pt.x += pt.vx * rawDt;
-        pt.y += pt.vy * rawDt;
-        pt.vx *= pt.style === "smoke" ? 0.91 : 0.94;
-        pt.vy *= pt.style === "smoke" ? 0.91 : 0.94;
-        if (pt.style === "ember") pt.vy -= 36 * rawDt;
-        if (pt.style === "smoke") pt.size += 14 * rawDt;
-        if (pt.style === "shard") pt.rot = (pt.rot || 0) + 7 * rawDt;
-        pt.life -= rawDt;
-        if (pt.life <= 0) this.particles.splice(i, 1);
-      }
-      for (let i = this.muzzles.length - 1; i >= 0; i--) {
-        this.muzzles[i].life -= rawDt;
-        if (this.muzzles[i].life <= 0) this.muzzles.splice(i, 1);
-      }
-      for (let i = this.slashes.length - 1; i >= 0; i--) {
-        this.slashes[i].life -= rawDt;
-        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
-      }
-      for (let i = this.floatTexts.length - 1; i >= 0; i--) {
-        const ft = this.floatTexts[i];
-        ft.y += ft.vy * rawDt;
-        ft.vy *= 0.92;
-        ft.life -= rawDt;
-        if (ft.life <= 0) this.floatTexts.splice(i, 1);
+      if (!this.headless) {
+        for (let i = this.rings.length - 1; i >= 0; i--) {
+          const r = this.rings[i];
+          r.life -= rawDt;
+          r.r = 8 + (r.maxR - 8) * (1 - r.life / r.maxLife);
+          if (r.life <= 0) this.rings.splice(i, 1);
+        }
+        for (let i = this.beams.length - 1; i >= 0; i--) {
+          this.beams[i].life -= rawDt;
+          if (this.beams[i].life <= 0) this.beams.splice(i, 1);
+        }
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const pt = this.particles[i];
+          pt.x += pt.vx * rawDt;
+          pt.y += pt.vy * rawDt;
+          pt.vx *= pt.style === "smoke" ? 0.91 : 0.94;
+          pt.vy *= pt.style === "smoke" ? 0.91 : 0.94;
+          if (pt.style === "ember") pt.vy -= 36 * rawDt;
+          if (pt.style === "smoke") pt.size += 14 * rawDt;
+          if (pt.style === "shard") pt.rot = (pt.rot || 0) + 7 * rawDt;
+          pt.life -= rawDt;
+          if (pt.life <= 0) this.particles.splice(i, 1);
+        }
+        for (let i = this.muzzles.length - 1; i >= 0; i--) {
+          this.muzzles[i].life -= rawDt;
+          if (this.muzzles[i].life <= 0) this.muzzles.splice(i, 1);
+        }
+        for (let i = this.slashes.length - 1; i >= 0; i--) {
+          this.slashes[i].life -= rawDt;
+          if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+        }
+        for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatTexts[i];
+          ft.y += ft.vy * rawDt;
+          ft.vy *= 0.92;
+          ft.life -= rawDt;
+          if (ft.life <= 0) this.floatTexts.splice(i, 1);
+        }
       }
 
       if (!this.stage || this.ended || this.paused) return;
@@ -2001,10 +2012,12 @@ if (typeof globalThis.performance === "undefined") {
       // Projectiles (with motion trails & flight VFX!)
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
-        if (!p.trail) p.trail = [];
-        p.trail.push({ x: p.x, y: p.y });
-        const maxTrail = p.isCannon ? 9 : (p.vfx === "fire" || p.vfx === "pierce" ? 8 : 6);
-        if (p.trail.length > maxTrail) p.trail.shift();
+        if (!this.headless) {
+          if (!p.trail) p.trail = [];
+          p.trail.push({ x: p.x, y: p.y });
+          const maxTrail = p.isCannon ? 9 : (p.vfx === "fire" || p.vfx === "pierce" ? 8 : 6);
+          if (p.trail.length > maxTrail) p.trail.shift();
+        }
 
         if (p.isCannon) {
           p.t += dt / p.dur;
@@ -2028,7 +2041,7 @@ if (typeof globalThis.performance === "undefined") {
           if (target) { p.tx = target.x; p.ty = target.y; }
           const dx = p.tx - p.x;
           const dy = p.ty - p.y;
-          const d = Math.hypot(dx, dy);
+          const d = Math.sqrt(dx * dx + dy * dy);
           p.angle = Math.atan2(dy, dx);
           const step = p.speed * dt;
           if (p.vfx === "fire" && Math.random() < 0.45) {
@@ -2090,7 +2103,7 @@ if (typeof globalThis.performance === "undefined") {
 
         const dx = s.homeX - s.x;
         const dy = s.homeY - s.y;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         if (d > 2) {
           const mv = Math.min(d, 135 * dt);
           s.x += (dx / d) * mv;
@@ -2177,7 +2190,7 @@ if (typeof globalThis.performance === "undefined") {
           const mr = e.magicRes || 0;
           const shMul = e.shield > 0 ? (1 - getBal("blueShieldDR", 0.4)) : 1;
           const burnBase = getBal("fireBurnDps", 36);
-          const effDps = (mr >= 0.85 ? 2 : burnBase * (1 - mr) * (e.magicVulnTimer > 0 ? 1.28 : 1)) * shMul;
+          const effDps = (mr >= 0.85 ? 2 : burnBase * (1 - mr) * (e.magicVulnTimer > 0 ? 1.18 : 1)) * shMul;
           e.hp -= effDps * dt;
           if (this.checkDeath(e)) continue;
         }
@@ -2234,7 +2247,7 @@ if (typeof globalThis.performance === "undefined") {
         const spd = e.slowTimer > 0 ? e.speed * getBal("iceSlowFactor", 0.5) : e.speed;
         const dx = wp.x - e.x;
         const dy = wp.y - e.y;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         const step = spd * dt;
         e.progress += step;
 
@@ -2308,7 +2321,7 @@ if (typeof globalThis.performance === "undefined") {
         const mx = pad.x + Math.cos(t.angle) * 22;
         const my = pad.y + Math.sin(t.angle) * 22;
         this.spawnMuzzle(mx, my, t.angle, beamCol, 22);
-        this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
+        if (!this.headless) this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
         this.spawnRing(tgt.x, tgt.y, beamCol, 34, actualChip === "emp" ? "emp_hex" : "normal");
 
         if (actualChip === "emp") {
@@ -2422,8 +2435,8 @@ if (typeof globalThis.performance === "undefined") {
         dmgMul,
         applyStun,
         stunDur: 1.15,
-        armorShred: applyStun ? 10 : 0,
-        armorPierce: t.classId === "rapid_archer" ? 5 : 0,
+        armorShred: applyStun ? 12 : 0,
+        armorPierce: t.classId === "rapid_archer" ? 7 : 0,
         applyBleed,
         speed: 640,
         color: col,
@@ -2503,7 +2516,7 @@ if (typeof globalThis.performance === "undefined") {
           let prevX = pad.x, prevY = pad.y;
           const chainDmg = getBal("lightningChainDmg", 46);
           for (const e of targets) {
-            this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", kind: "lightning", seed: Math.random() * 1000, life: 0.28, maxLife: 0.28 });
+            if (!this.headless) this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", kind: "lightning", seed: Math.random() * 1000, life: 0.28, maxLife: 0.28 });
             this.burstParticles(e.x, e.y, "#e879f9", 7, "spark");
             this.applyDamage(e, "arcane", { rawDmg: chainDmg, dmgType: "magic" });
             prevX = e.x; prevY = e.y;
@@ -2812,7 +2825,7 @@ if (typeof globalThis.performance === "undefined") {
             const segs = 7;
             const dx = b.x2 - b.x1;
             const dy = b.y2 - b.y1;
-            const len = Math.max(1, Math.hypot(dx, dy));
+            const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
             const nx = -dy / len;
             const ny = dx / len;
             const pts = [{ x: b.x1, y: b.y1 }];
@@ -3657,7 +3670,7 @@ if (typeof globalThis.performance === "undefined") {
 
 
 /* ============================================================================
- * CODE: PROTOCOL — 确定性伪随机、操作回放编码 & 防作弊重演核验核心
+ * CODE: PROTOCOL — 确定性伪随机、逐波加密检查点核验 & 整局回放防作弊核心
  * 同时兼容浏览器 (window.ReplayKit)、Node.js (module.exports) 与 Cloudflare Workers
  * ============================================================================ */
 (function (root, factory) {
@@ -3669,9 +3682,15 @@ if (typeof globalThis.performance === "undefined") {
     root.ReplayKit = api;
   }
 })(typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this), function () {
-  const FIXED_DT = 0.02; // 50Hz fixed physics tick (matches TDEngine.startLoop)
+  const FIXED_DT = 0.04; // 25Hz fixed physics tick (matches TDEngine.startLoop & balance_test.js)
   const MAX_CORE_HP_CAP = 25;
+  const PATCH_DMG_INC = 0.15; // 备战补丁每次永久加算 +15%
   const TOKEN_PREFIX = "CP1.";
+  const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
 
   /* ===== Deterministic 32-bit PRNG (Mulberry32) ===== */
   function mixSeed(seed, a, b) {
@@ -3730,38 +3749,132 @@ if (typeof globalThis.performance === "undefined") {
   }
 
   function encodeReplay(payload) {
-    const json = JSON.stringify(payload);
-    return TOKEN_PREFIX + toBase64Url(json);
+    return TOKEN_PREFIX + toBase64Url(JSON.stringify(payload));
   }
 
   function decodeReplay(token) {
     if (typeof token === "object" && token !== null) return token;
     const raw = String(token || "").trim();
-    if (!raw.startsWith(TOKEN_PREFIX)) {
-      throw new Error("回放码格式错误（必须以 CP1. 开头）");
+    if (!raw.startsWith(TOKEN_PREFIX) || raw.length > 65536) {
+      throw new Error("回放码格式错误或长度超限");
     }
     const json = fromBase64Url(raw.slice(TOKEN_PREFIX.length));
     const obj = JSON.parse(json);
-    if (!obj || obj.v !== 1 || !Number.isInteger(obj.s) || !Array.isArray(obj.w)) {
+    if (!obj || typeof obj !== "object" || obj.v !== 1 || !Number.isInteger(obj.s) || obj.s <= 0 || !Array.isArray(obj.w)) {
       throw new Error("回放码数据结构不合法");
     }
     return obj;
   }
 
   function getBaseFamily(classId, CLASS_SCHEMAS) {
-    const sch = CLASS_SCHEMAS[classId];
+    const sch = hasOwn(CLASS_SCHEMAS, classId) ? CLASS_SCHEMAS[classId] : null;
     return sch && sch.parent ? sch.parent : classId;
   }
 
-  /* ===== Deterministic Full-Run Endless Verifier ===== */
-  function verifyEndlessReplay(tokenOrObj, env) {
-    let payload;
-    try {
-      payload = decodeReplay(tokenOrObj);
-    } catch (err) {
-      return { ok: false, error: err.message, verifiedWaves: 0, tampered: true };
+  function cloneCleanClasses(src, BASE_CLASSES, CLASS_SCHEMAS, CHIPS, TARGET_MODES, stageId, unlockedSet) {
+    const validTargets = new Set((TARGET_MODES || []).map((m) => m.id));
+    const classes = Object.create(null);
+    if (!src || typeof src !== "object") throw new Error("缺失兵种蓝图配置");
+
+    for (const [cid, val] of Object.entries(src)) {
+      if (FORBIDDEN_KEYS.has(cid) || !hasOwn(CLASS_SCHEMAS, cid) || !unlockedSet.has(cid)) {
+        throw new Error(`非法兵种类配置: ${cid}`);
+      }
+      const sch = CLASS_SCHEMAS[cid];
+      const pSch = sch.parent ? CLASS_SCHEMAS[sch.parent] : sch;
+      const slotsCount = pSch.primaryMethod.slots;
+      const palette = pSch.primaryMethod.chipPalette || [];
+      const arr = val && Array.isArray(val.p) ? val.p : (val && Array.isArray(val.primary) ? val.primary : null);
+      if (!arr || arr.length !== slotsCount) {
+        throw new Error(`非法槽位数组: ${cid}`);
+      }
+      const cleaned = arr.map((chipId) => {
+        if (chipId === null || chipId === undefined) return null;
+        if (typeof chipId !== "string" || !palette.includes(chipId)) {
+          throw new Error(`非法芯片 ${String(chipId)} 装入 ${cid}`);
+        }
+        const cObj = hasOwn(CHIPS, chipId) ? CHIPS[chipId] : null;
+        if (!cObj || (cObj.minStage && cObj.minStage > stageId)) {
+          throw new Error(`未解锁芯片 ${chipId}`);
+        }
+        return chipId;
+      });
+      const entry = { primary: cleaned };
+      const tm = val.t || val.targetMode;
+      if (tm !== undefined && tm !== null) {
+        if (typeof tm !== "string" || !validTargets.has(tm)) {
+          throw new Error(`非法寻敌策略: ${String(tm)}`);
+        }
+        entry.targetMode = tm;
+      }
+      classes[cid] = entry;
     }
 
+    // Ensure all 4 base classes exist
+    for (const bid of BASE_CLASSES) {
+      if (!hasOwn(classes, bid)) {
+        throw new Error(`缺少基础父类配置: ${bid}`);
+      }
+    }
+    return classes;
+  }
+
+  function exportCompactClasses(classes) {
+    const out = {};
+    for (const [cid, val] of Object.entries(classes || {})) {
+      if (!val || !Array.isArray(val.primary)) continue;
+      out[cid] = { p: [...val.primary] };
+      if (val.targetMode) out[cid].t = val.targetMode;
+    }
+    return out;
+  }
+
+  function makeInitialCheckpoint(env, seed, sid, nowMs) {
+    const baseStage = env.STAGES.find((s) => s.id === 8);
+    const defaultCls = {};
+    env.BASE_CLASSES.forEach((cid) => {
+      const sch = env.CLASS_SCHEMAS[cid];
+      const src = baseStage.defaultClasses[cid] || { primary: [] };
+      defaultCls[cid] = {
+        p: Array.from({ length: sch.primaryMethod.slots }, (_, i) => src.primary[i] || null),
+      };
+    });
+    const pads = baseStage.pads.map((p) => ({
+      id: p.id,
+      c: p.prebuilt || null,
+      r: null,
+    }));
+    return {
+      v: 2,
+      sid,
+      s: seed,
+      iat: nowMs,
+      la: nowMs,
+      w: 0,
+      hp: baseStage.coreHp || 18,
+      g: baseStage.startGold || 240,
+      pc: 0,
+      pk: 0,
+      ts: 0, // total simulated combat seconds verified so far
+      rb: {
+        shieldBreakArc: 0,
+        killHasteBonus: 0,
+        executeBonus: 0,
+        allDmgMul: 1,
+        archerDmgMul: 1,
+        mageDmgMul: 1,
+        barracksHpMul: 1,
+        cannonCapBonus: 0,
+        empOverloadBonus: 0,
+      },
+      pads,
+      cls: defaultCls,
+      wt: [], // wave timing telemetry [{w, sim, real}]
+    };
+  }
+
+  /* ===== Authoritative Single-Wave Checkpoint Verifier (Used by Cloudflare Worker) ===== */
+  function verifySingleWaveCheckpoint(cp, waveAction, env) {
     const {
       STAGES,
       BASE_CLASSES,
@@ -3774,212 +3887,250 @@ if (typeof globalThis.performance === "undefined") {
       fakeCanvas,
     } = env;
 
+    if (!cp || cp.v !== 2 || !Number.isInteger(cp.w) || cp.w < 0 || cp.w >= 200) {
+      throw new Error("检查点波次状态异常");
+    }
+    if (!Number.isInteger(cp.s) || cp.s <= 0 || !Number.isInteger(cp.hp) || cp.hp <= 0 || cp.hp > MAX_CORE_HP_CAP) {
+      throw new Error("检查点生命或种子异常");
+    }
+    if (!Number.isInteger(cp.g) || cp.g < 0 || !Number.isInteger(cp.pc) || cp.pc < 0) {
+      throw new Error("检查点军费状态异常");
+    }
+
     const baseStage = STAGES.find((s) => s.id === 8);
-    if (!baseStage) {
-      return { ok: false, error: "找不到 Stage 8 无尽模式定义", verifiedWaves: 0, tampered: false };
+    const unlockedSet = new Set(baseStage.unlockedClasses || []);
+    const wIdx = cp.w;
+
+    // Build wave list up to wIdx + 1
+    const waves = [];
+    for (let i = 0; i <= wIdx + 1; i++) waves.push(generateEndlessWave(i));
+
+    const stage = {
+      ...baseStage,
+      pads: baseStage.pads.map((p) => ({ ...p, prebuilt: null })),
+      waves,
+    };
+
+    let classes = cloneCleanClasses(cp.cls, BASE_CLASSES, CLASS_SCHEMAS, CHIPS, TARGET_MODES, stage.id, unlockedSet);
+    const engine = new TDEngine(fakeCanvas, { headless: true });
+    engine.loadStage(stage, classes, null);
+    engine.coreHp = cp.hp;
+    engine.rogueBuffs = { ...engine.makeDefaultRogueBuffs(), ...(cp.rb || {}) };
+
+    // Restore exact authoritative pads from signed checkpoint
+    for (const sp of cp.pads || []) {
+      if (sp.c) {
+        engine.deployOnPad(sp.id, sp.c, true);
+        if (sp.r && Array.isArray(sp.r) && sp.r.length === 2) {
+          engine.setBarracksRally(sp.id, sp.r[0], sp.r[1], true);
+        }
+      }
+    }
+
+    let gold = cp.g;
+    let patchCount = cp.pc;
+
+    const rec = waveAction || {};
+    const prep = Array.isArray(rec.pr) ? rec.pr : [];
+    if (prep.length > 60) throw new Error("单波备战操作数超限");
+
+    // 1. Validate & execute prep actions
+    for (const act of prep) {
+      if (!Array.isArray(act) || act.length === 0 || typeof act[0] !== "string") {
+        throw new Error("非法备战操作格式");
+      }
+      const op = act[0];
+      if (op === "d") {
+        if (act.length !== 3) throw new Error("部署指令参数数量错误");
+        const padId = act[1];
+        const cid = act[2];
+        if (!Number.isInteger(padId) || typeof cid !== "string" || FORBIDDEN_KEYS.has(cid) || !hasOwn(CLASS_SCHEMAS, cid) || !unlockedSet.has(cid)) {
+          throw new Error(`第 ${wIdx + 1} 波非法部署参数`);
+        }
+        const pad = engine.pads.find((p) => p.id === padId);
+        const sch = CLASS_SCHEMAS[cid];
+        if (!pad || pad.tower) throw new Error(`第 ${wIdx + 1} 波高台 #${padId} 不可部署`);
+        if (gold < sch.cost) throw new Error(`第 ${wIdx + 1} 波军费不足部署 ${cid} (${gold} < ${sch.cost})`);
+        gold -= sch.cost;
+        engine.deployOnPad(padId, cid, true);
+      } else if (op === "s") {
+        if (act.length !== 2 || !Number.isInteger(act[1])) throw new Error("卖出指令参数错误");
+        const pad = engine.pads.find((p) => p.id === act[1]);
+        if (!pad || !pad.tower) throw new Error(`第 ${wIdx + 1} 波无法卖出空高台 #${act[1]}`);
+        const val = Math.round(CLASS_SCHEMAS[pad.tower.classId].cost * 0.5);
+        engine.sellOnPad(act[1]);
+        gold += val;
+      } else if (op === "r") {
+        if (act.length !== 4 || !Number.isInteger(act[1])) throw new Error("驻守指令参数错误");
+        const rx = Number(act[2]);
+        const ry = Number(act[3]);
+        if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx < 0 || rx > 900 || ry < 0 || ry > 540) {
+          throw new Error("驻守坐标越界");
+        }
+        if (!engine.setBarracksRally(act[1], rx, ry, true)) {
+          throw new Error(`第 ${wIdx + 1} 波高台 #${act[1]} 非兵营不可调驻守`);
+        }
+      } else if (op === "p") {
+        const cost = 120 + patchCount * 40;
+        if (gold < cost) throw new Error(`第 ${wIdx + 1} 波军费不足买补丁 (${gold} < ${cost})`);
+        gold -= cost;
+        patchCount++;
+        engine.rogueBuffs.allDmgMul = +((engine.rogueBuffs.allDmgMul || 1) + PATCH_DMG_INC).toFixed(3);
+      } else if (op === "h") {
+        if (gold < 180 || engine.coreHp >= MAX_CORE_HP_CAP) {
+          throw new Error(`第 ${wIdx + 1} 波不可修复核心 (gold=${gold}, hp=${engine.coreHp})`);
+        }
+        gold -= 180;
+        engine.coreHp = Math.min(MAX_CORE_HP_CAP, engine.coreHp + 1);
+      } else {
+        throw new Error(`未知备战指令: ${op}`);
+      }
+    }
+
+    // 2. Apply & validate committed class config
+    if (rec.c) {
+      classes = cloneCleanClasses(rec.c, BASE_CLASSES, CLASS_SCHEMAS, CHIPS, TARGET_MODES, stage.id, unlockedSet);
+    }
+    engine.syncConfig(classes, "ALL");
+
+    // 3. Authoritative deterministic simulation of ONLY Wave wIdx
+    engine.startWave(wIdx);
+    let steps = 0;
+    while (engine.waveActive && !engine.ended && steps < 9000) {
+      engine.update(FIXED_DT, FIXED_DT);
+      steps++;
+    }
+    if (steps >= 9000) throw new Error(`第 ${wIdx + 1} 波模拟超时`);
+    const waveSimSec = +(steps * FIXED_DT).toFixed(2);
+    const cleared = !engine.ended && engine.coreHp > 0;
+    if (!cleared) {
+      return { cleared: false, waveNum: wIdx + 1, waveSimSec, hpAfter: engine.coreHp };
+    }
+
+    // 4. Grant stipend & replay deterministic draft choices
+    gold += 125 + wIdx * 18;
+    const dr = Array.isArray(rec.dr) ? rec.dr : [];
+    if (dr.length > 20) throw new Error("单波抽卡操作数超限");
+
+    let rerolls = 0;
+    const picked = new Set();
+    let choices = rollDraftChoices(ROGUELIKE_AUGMENTS, cp.s, wIdx + 1, rerolls);
+    const picksAdded = [];
+
+    for (const dAct of dr) {
+      if (!Array.isArray(dAct) || dAct.length === 0 || typeof dAct[0] !== "string") {
+        throw new Error("非法抽卡操作格式");
+      }
+      if (dAct[0] === "rr") {
+        if (picked.size > 0) throw new Error("选卡后禁止刷新");
+        const rrCost = 60 + rerolls * 30;
+        if (gold < rrCost) throw new Error(`军费不足刷新 (${gold} < ${rrCost})`);
+        gold -= rrCost;
+        rerolls++;
+        choices = rollDraftChoices(ROGUELIKE_AUGMENTS, cp.s, wIdx + 1, rerolls);
+      } else if (dAct[0] === "pk") {
+        const idx = dAct[1];
+        if (!Number.isInteger(idx) || idx < 0 || idx >= choices.length || picked.has(idx)) {
+          throw new Error(`非法选卡索引: ${String(idx)}`);
+        }
+        if (picked.size > 0) {
+          const extraCost = picked.size === 1 ? 160 : 240;
+          if (gold < extraCost) throw new Error(`军费不足加购协议 (${gold} < ${extraCost})`);
+          gold -= extraCost;
+        }
+        picked.add(idx);
+        const aug = choices[idx];
+        aug.apply(engine.rogueBuffs, {
+          grantSupply: (goldAmt, hpAmt) => {
+            gold += goldAmt;
+            engine.coreHp = Math.min(MAX_CORE_HP_CAP, engine.coreHp + hpAmt);
+          },
+        });
+        picksAdded.push(aug.code);
+      } else {
+        throw new Error(`未知抽卡指令: ${dAct[0]}`);
+      }
+    }
+
+    if (picked.size === 0) {
+      throw new Error(`第 ${wIdx + 1} 波通关后必须完成至少 1 次三选一协议`);
+    }
+
+    const nextPads = engine.pads.map((p) => ({
+      id: p.id,
+      c: p.tower ? p.tower.classId : null,
+      r: p.tower && p.tower.rally ? [Math.round(p.tower.rally.x), Math.round(p.tower.rally.y)] : null,
+    }));
+
+    const nextCp = {
+      v: 2,
+      sid: cp.sid,
+      s: cp.s,
+      iat: cp.iat,
+      la: cp.la, // caller updates la = Date.now()
+      w: wIdx + 1,
+      hp: engine.coreHp,
+      g: gold,
+      pc: patchCount,
+      pk: (cp.pk || 0) + picksAdded.length,
+      ts: +((cp.ts || 0) + waveSimSec).toFixed(2),
+      rb: { ...engine.rogueBuffs },
+      pads: nextPads,
+      cls: exportCompactClasses(classes),
+      wt: Array.isArray(cp.wt) ? cp.wt.slice(-24) : [],
+    };
+
+    return { cleared: true, waveNum: wIdx + 1, waveSimSec, nextCp, picksAdded };
+  }
+
+  /* ===== Full-Run Offline Replay Verifier (Local verify_replay.js & Local Mode) ===== */
+  function verifyEndlessReplay(tokenOrObj, env) {
+    let payload;
+    try {
+      payload = decodeReplay(tokenOrObj);
+    } catch (err) {
+      return { ok: false, error: err.message, verifiedWaves: 0, tampered: true };
     }
     if (payload.w.length === 0 || payload.w.length > 200) {
       return { ok: false, error: "波次记录数量超出合法范围 (1~200)", verifiedWaves: 0, tampered: true };
     }
 
-    // Clone stage safely so repeated verifications never pollute shared stage waves
-    const stage = {
-      ...baseStage,
-      pads: baseStage.pads.map((p) => ({ ...p })),
-      waves: [generateEndlessWave(0), generateEndlessWave(1)],
-    };
-
-    const validTargets = new Set((TARGET_MODES || []).map((m) => m.id));
-    const unlockedSet = new Set(stage.unlockedClasses || []);
-    const classes = {};
-    BASE_CLASSES.forEach((cid) => {
-      const sch = CLASS_SCHEMAS[cid];
-      const src = stage.defaultClasses[cid] || { primary: [] };
-      classes[cid] = {
-        primary: Array.from({ length: sch.primaryMethod.slots }, (_, i) => src.primary[i] || null),
-      };
-    });
-
-    const engine = new TDEngine(fakeCanvas, {});
-    engine.loadStage(stage, classes, null);
-
-    let gold = stage.startGold || 240;
-    let patchCount = 0;
+    let cp = makeInitialCheckpoint(env, payload.s, "local", 0);
     let verifiedWaves = 0;
     const picks = [];
     const waveLog = [];
 
-    const applyClassesCfg = (cfg) => {
-      if (!cfg || typeof cfg !== "object") return;
-      // Reset any subclass overrides not present in cfg
-      for (const k of Object.keys(classes)) {
-        if (!BASE_CLASSES.includes(k) && !cfg[k]) {
-          delete classes[k];
-        }
-      }
-      for (const [cid, val] of Object.entries(cfg)) {
-        const sch = CLASS_SCHEMAS[cid];
-        if (!sch || !unlockedSet.has(cid)) {
-          throw new Error(`非法兵种类配置: ${cid}`);
-        }
-        const isBase = !sch.parent;
-        const pSch = isBase ? sch : CLASS_SCHEMAS[sch.parent];
-        const slotsCount = pSch.primaryMethod.slots;
-        const palette = pSch.primaryMethod.chipPalette || [];
-        if (!val || !Array.isArray(val.p) || val.p.length !== slotsCount) {
-          throw new Error(`非法槽位数组: ${cid}`);
-        }
-        const cleaned = val.p.map((chipId) => {
-          if (chipId === null || chipId === undefined) return null;
-          if (!palette.includes(chipId)) throw new Error(`非法芯片 ${chipId} 装入 ${cid}`);
-          const cObj = CHIPS[chipId];
-          if (!cObj || (cObj.minStage && cObj.minStage > stage.id)) {
-            throw new Error(`未解锁芯片 ${chipId}`);
-          }
-          return chipId;
-        });
-        const entry = { primary: cleaned };
-        if (val.t) {
-          if (!validTargets.has(val.t)) throw new Error(`非法寻敌策略: ${val.t}`);
-          entry.targetMode = val.t;
-        }
-        classes[cid] = entry;
-      }
-      engine.syncConfig(classes, "ALL");
-    };
-
     try {
       for (let wIdx = 0; wIdx < payload.w.length; wIdx++) {
-        if (engine.ended || engine.coreHp <= 0) break;
-        while (stage.waves.length <= wIdx + 1) {
-          stage.waves.push(generateEndlessWave(stage.waves.length));
-        }
         const rec = payload.w[wIdx] || {};
-        const prep = Array.isArray(rec.pr) ? rec.pr : [];
-        if (prep.length > 80) throw new Error(`第 ${wIdx + 1} 波备战操作数异常`);
+        // Last recorded wave may be the wave the player died on (no draft pick)
+        const isLast = wIdx === payload.w.length - 1;
+        const hasDraft = Array.isArray(rec.dr) && rec.dr.length > 0;
 
-        // 1. Replay prep actions strictly checking gold & rules
-        for (const act of prep) {
-          if (!Array.isArray(act) || act.length === 0) throw new Error("非法备战操作格式");
-          const op = act[0];
-          if (op === "d") {
-            const padId = Number(act[1]);
-            const cid = String(act[2] || "");
-            const pad = engine.pads.find((p) => p.id === padId);
-            const sch = CLASS_SCHEMAS[cid];
-            if (!pad || pad.tower || !sch || !unlockedSet.has(cid)) {
-              throw new Error(`第 ${wIdx + 1} 波非法部署: pad=${padId}, cls=${cid}`);
-            }
-            if (gold < sch.cost) {
-              throw new Error(`第 ${wIdx + 1} 波军费不足部署 ${cid} (拥有 ${gold} < 需要 ${sch.cost})`);
-            }
-            gold -= sch.cost;
-            engine.deployOnPad(padId, cid, true);
-          } else if (op === "s") {
-            const padId = Number(act[1]);
-            const pad = engine.pads.find((p) => p.id === padId);
-            if (!pad || !pad.tower) throw new Error(`第 ${wIdx + 1} 波非法卖出空高台 #${padId}`);
-            const val = Math.round(CLASS_SCHEMAS[pad.tower.classId].cost * 0.5);
-            engine.sellOnPad(padId);
-            gold += val;
-          } else if (op === "r") {
-            const padId = Number(act[1]);
-            const rx = Number(act[2]);
-            const ry = Number(act[3]);
-            if (!Number.isFinite(rx) || !Number.isFinite(ry)) throw new Error("非法驻守坐标");
-            if (!engine.setBarracksRally(padId, rx, ry, true)) {
-              throw new Error(`第 ${wIdx + 1} 波非法调整非兵营驻守点 #${padId}`);
-            }
-          } else if (op === "p") {
-            const cost = 120 + patchCount * 40;
-            if (gold < cost) throw new Error(`第 ${wIdx + 1} 波军费不足购买伤害补丁 (${gold} < ${cost})`);
-            gold -= cost;
-            patchCount++;
-            engine.rogueBuffs.allDmgMul = +((engine.rogueBuffs.allDmgMul || 1) + 0.08).toFixed(3);
-          } else if (op === "h") {
-            if (gold < 180 || engine.coreHp >= MAX_CORE_HP_CAP) {
-              throw new Error(`第 ${wIdx + 1} 波非法修复核心 (gold=${gold}, hp=${engine.coreHp})`);
-            }
-            gold -= 180;
-            engine.coreHp = Math.min(MAX_CORE_HP_CAP, engine.coreHp + 1);
-          } else {
-            throw new Error(`未知备战指令: ${op}`);
+        if (!hasDraft && isLast) {
+          // Run combat only to check whether player died or stopped here
+          const testRec = { pr: rec.pr, c: rec.c, dr: [["pk", 0]] };
+          const r = verifySingleWaveCheckpoint(cp, testRec, env);
+          if (!r.cleared) {
+            waveLog.push({ wave: wIdx + 1, cleared: false, hpAfter: r.hpAfter, simSec: r.waveSimSec });
+            break;
           }
+          // Cleared last wave without draft
+          verifiedWaves = wIdx + 1;
+          cp = r.nextCp;
+          waveLog.push({ wave: wIdx + 1, cleared: true, hpAfter: cp.hp, simSec: r.waveSimSec });
+          break;
         }
 
-        // 2. Apply committed class & chip configuration for this wave
-        if (rec.c) applyClassesCfg(rec.c);
-
-        // 3. Run deterministic combat simulation at FIXED_DT = 0.02
-        engine.startWave(wIdx);
-        let steps = 0;
-        while (engine.waveActive && !engine.ended && steps < 18000) {
-          engine.update(FIXED_DT, FIXED_DT);
-          steps++;
+        const r = verifySingleWaveCheckpoint(cp, rec, env);
+        if (!r.cleared) {
+          waveLog.push({ wave: wIdx + 1, cleared: false, hpAfter: r.hpAfter, simSec: r.waveSimSec });
+          break;
         }
-        if (steps >= 18000) {
-          throw new Error(`第 ${wIdx + 1} 波战斗模拟超时`);
-        }
-
-        const cleared = !engine.ended && engine.coreHp > 0;
-        waveLog.push({ wave: wIdx + 1, cleared, hpAfter: engine.coreHp, goldAfter: gold, steps });
-        if (!cleared) break;
-
         verifiedWaves = wIdx + 1;
-        // Stipend after clearing wave wIdx (matches ProtocolApp.getWaveStipend)
-        gold += 125 + wIdx * 18;
-
-        // 4. Replay Roguelike Draft choices for this cleared wave (if any / if continuing)
-        const dr = Array.isArray(rec.dr) ? rec.dr : [];
-        if (dr.length > 30) throw new Error(`第 ${wIdx + 1} 波抽卡操作数异常`);
-        let rerolls = 0;
-        const picked = new Set();
-        let choices = rollDraftChoices(ROGUELIKE_AUGMENTS, payload.s, wIdx + 1, rerolls);
-
-        for (const dAct of dr) {
-          if (!Array.isArray(dAct) || dAct.length === 0) throw new Error("非法抽卡操作格式");
-          if (dAct[0] === "rr") {
-            if (picked.size > 0) throw new Error(`第 ${wIdx + 1} 波选卡后禁止刷新`);
-            const rrCost = 60 + rerolls * 30;
-            if (gold < rrCost) throw new Error(`第 ${wIdx + 1} 波军费不足刷新 (${gold} < ${rrCost})`);
-            gold -= rrCost;
-            rerolls++;
-            choices = rollDraftChoices(ROGUELIKE_AUGMENTS, payload.s, wIdx + 1, rerolls);
-          } else if (dAct[0] === "pk") {
-            const idx = Number(dAct[1]);
-            if (!Number.isInteger(idx) || idx < 0 || idx >= choices.length || picked.has(idx)) {
-              throw new Error(`第 ${wIdx + 1} 波非法选卡索引: ${idx}`);
-            }
-            if (picked.size > 0) {
-              const extraCost = picked.size === 1 ? 160 : 240;
-              if (gold < extraCost) throw new Error(`第 ${wIdx + 1} 波军费不足加购协议 (${gold} < ${extraCost})`);
-              gold -= extraCost;
-            }
-            picked.add(idx);
-            const aug = choices[idx];
-            aug.apply(engine.rogueBuffs, {
-              grantSupply: (goldAmt, hpAmt) => {
-                gold += goldAmt;
-                engine.coreHp = Math.min(MAX_CORE_HP_CAP, engine.coreHp + hpAmt);
-              },
-            });
-            picks.push(aug.code);
-            if (aug.id === "buff_barracks") {
-              engine.pads.forEach((p) => {
-                if (p.tower && getBaseFamily(p.tower.classId, CLASS_SCHEMAS) === "barracks") {
-                  engine.respawnAllSoldiersForPad(p);
-                }
-              });
-            }
-          } else {
-            throw new Error(`未知抽卡指令: ${dAct[0]}`);
-          }
-        }
-
-        // If continuing to next wave, player must have made at least 1 draft pick
-        if (wIdx + 1 < payload.w.length && picked.size === 0) {
-          throw new Error(`第 ${wIdx + 1} 波结算后缺少三选一协议记录`);
-        }
+        cp = r.nextCp;
+        picks.push(...r.picksAdded);
+        waveLog.push({ wave: wIdx + 1, cleared: true, hpAfter: cp.hp, simSec: r.waveSimSec });
       }
     } catch (err) {
       return {
@@ -3994,7 +4145,7 @@ if (typeof globalThis.performance === "undefined") {
 
     const claimedWaves = typeof payload.cw === "number" ? payload.cw : null;
     const tampered = claimedWaves !== null && claimedWaves !== verifiedWaves;
-    const towers = engine.pads.filter((p) => p.tower).map((p) => p.tower.classId);
+    const towers = (cp.pads || []).filter((p) => p.c).map((p) => p.c);
 
     return {
       ok: !tampered,
@@ -4002,9 +4153,9 @@ if (typeof globalThis.performance === "undefined") {
       verifiedWaves,
       claimedWaves,
       tampered,
-      finalCoreHp: engine.coreHp,
-      finalGold: gold,
-      patchCount,
+      finalCoreHp: cp.hp,
+      finalGold: cp.g,
+      patchCount: cp.pc,
       picks,
       towers,
       seed: payload.s,
@@ -4015,29 +4166,87 @@ if (typeof globalThis.performance === "undefined") {
   return {
     FIXED_DT,
     MAX_CORE_HP_CAP,
+    PATCH_DMG_INC,
     TOKEN_PREFIX,
     mixSeed,
     mulberry32,
     rollDraftChoices,
     encodeReplay,
     decodeReplay,
+    makeInitialCheckpoint,
+    verifySingleWaveCheckpoint,
     verifyEndlessReplay,
   };
 });
 
 
 /* ============================================================================
- * CODE: PROTOCOL — Cloudflare Worker 防作弊排行榜裁判后端（零 eval 原生打包）
+ * CODE: PROTOCOL — 零信任防作弊 Cloudflare Worker 裁判（V2 逐波 HMAC 签名检查点）
  *
- * 原理：浏览器绝不提交“分数”，只提交 { name, token }（确定性操作回放码 CP1.xxx）。
- * Worker 使用随包编译的官方 stages.js + td_engine.js + replay.js 在云端重演整局战斗，
- * 仅以云端实测的 verifiedWaves 写入 KV 排行榜与首杀悬赏榜 —— 彻底堵死 F12 改参数！
+ * 五层防线（即使攻击者看完整个开源仓库也无法伪造）：
+ *   1. 256-bit HMAC 密钥自动生成并仅存于私有 LB_KV (_hmac_secret_v1)，仓库零密钥
+ *   2. 服务端签发真随机 seed 与单次会话 sid (/api/session/start)，堵死离线刷神图种子
+ *   3. 逐波服务端权威重演 (/api/wave)：绝不信浏览器传来的血量/军费/伤害/波次，
+ *      每波仅在云端跑 1 波物理 (~2-8ms CPU，完全贴合免费版 CPU 限制) 并签发新检查点
+ *   4. 最小真实耗时反外挂校验：每波实耗时间 >= waveSimSec / 2.25（游戏最高 2× 速），
+ *      堵死离线脚本 1 秒刷穿 10 波
+ *   5. 仅单次使用 sid 提交 (/api/submit) + 严苛防 XSS/原型污染 + 联系方式仅存私有 KV
  * ============================================================================ */
 const ReplayKit = globalThis.ReplayKit;
 
 const BOUNTY_WAVES = [
   { id: "bounty_w10", wave: 10, prize: "🧋 蜜桃四季春 × 1 杯" },
 ];
+
+const MAX_BODY_BYTES = 24576; // 24 KB hard limit per request
+const MAX_SESSION_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
+const MAX_SPEED_FACTOR = 2.25; // Max game speed is 2.0x; allow 12.5% timer jitter margin
+
+let cachedHmacKey = null;
+
+function toHex(bytes) {
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function fromHex(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+async function getOrCreateHmacKey(env) {
+  if (cachedHmacKey) return cachedHmacKey;
+  let secretHex = await env.LB_KV.get("_hmac_secret_v1");
+  if (!secretHex || secretHex.length < 64) {
+    const raw = new Uint8Array(32);
+    crypto.getRandomValues(raw);
+    secretHex = toHex(raw);
+    await env.LB_KV.put("_hmac_secret_v1", secretHex);
+  }
+  const keyBytes = fromHex(secretHex);
+  cachedHmacKey = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+  return cachedHmacKey;
+}
+
+async function signCheckpoint(key, cp) {
+  const msg = new TextEncoder().encode(JSON.stringify(cp));
+  const sigBuf = await crypto.subtle.sign("HMAC", key, msg);
+  return toHex(new Uint8Array(sigBuf));
+}
+
+async function verifyCheckpointSig(key, cp, sigHex) {
+  if (!cp || typeof cp !== "object" || typeof sigHex !== "string" || !/^[0-9a-f]{64}$/.test(sigHex)) {
+    return false;
+  }
+  const msg = new TextEncoder().encode(JSON.stringify(cp));
+  return crypto.subtle.verify("HMAC", key, fromHex(sigHex), msg);
+}
 
 function makeClaimCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -4048,13 +4257,17 @@ function makeClaimCode() {
   return out;
 }
 
-async function sha256Hex(str) {
-  const data = new TextEncoder().encode(str);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, 16);
+function randomSeed32() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return (buf[0] % 0x7ffffffd) + 1;
+}
+
+function cleanText(raw, maxLen) {
+  return String(raw || "")
+    .replace(/[<>"'`&\x00-\x1f\x7f]/g, "")
+    .trim()
+    .slice(0, maxLen);
 }
 
 function createHeadlessCanvas() {
@@ -4092,13 +4305,18 @@ function sanitizeBoardForPublic(board) {
   const pubFirst = {};
   for (const [id, info] of Object.entries(board.firstClears || {})) {
     if (!info) continue;
-    pubFirst[id] = { name: info.name, waves: info.waves, at: info.at };
+    // STRICT: never expose private contact, claimCode, sid, or waveTimings to public!
+    pubFirst[id] = {
+      name: cleanText(info.name, 16) || "匿名架构师",
+      waves: Number(info.waves) || 0,
+      at: info.at,
+    };
   }
   const pubEntries = (board.entries || []).map((e) => ({
-    name: e.name,
-    waves: e.waves,
-    hp: e.hp,
-    picksCount: e.picksCount,
+    name: cleanText(e.name, 16) || "匿名架构师",
+    waves: Number(e.waves) || 0,
+    hp: Number(e.hp) || 0,
+    picksCount: Number(e.picksCount) || 0,
     verified: true,
     at: e.at,
   }));
@@ -4111,7 +4329,15 @@ function corsHeaders(origin) {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
   };
+}
+
+async function readJsonSafe(request) {
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) throw new Error("请求体过大");
+  if (!text) return {};
+  return JSON.parse(text);
 }
 
 export default {
@@ -4124,7 +4350,10 @@ export default {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return new Response(JSON.stringify({ ok: true, engine: "CODE:PROTOCOL", mode: "deterministic-replay" }), { status: 200, headers });
+      return new Response(
+        JSON.stringify({ ok: true, engine: "CODE:PROTOCOL", mode: "signed-wave-checkpoint-v2", bountyWave: 10 }),
+        { status: 200, headers }
+      );
     }
 
     if (url.pathname === "/api/leaderboard" && request.method === "GET") {
@@ -4132,57 +4361,125 @@ export default {
       return new Response(JSON.stringify(sanitizeBoardForPublic(raw)), { status: 200, headers });
     }
 
-    if (url.pathname === "/api/submit" && request.method === "POST") {
+    /* ===== 1. Start Verified Endless Session (Server-Issued Seed + Signed Checkpoint) ===== */
+    if (url.pathname === "/api/session/start" && request.method === "POST") {
       try {
-        const body = await request.json();
-        const name = String(body.name || "匿名架构师").trim().slice(0, 16) || "匿名架构师";
-        const token = String(body.token || "").trim();
-        if (!token || token.length > 65536) {
-          return new Response(JSON.stringify({ ok: false, error: "回放码无效或过长" }), { status: 400, headers });
+        const key = await getOrCreateHmacKey(env);
+        const simEnv = getOfficialEnv();
+        const seed = randomSeed32();
+        const sid = crypto.randomUUID();
+        const now = Date.now();
+        const cp = ReplayKit.makeInitialCheckpoint(simEnv, seed, sid, now);
+        const sig = await signCheckpoint(key, cp);
+        return new Response(JSON.stringify({ ok: true, cp, sig }), { status: 200, headers });
+      } catch (err) {
+        return new Response(JSON.stringify({ ok: false, error: err.message }), { status: 500, headers });
+      }
+    }
+
+    /* ===== 2. Verify Single Cleared Wave & Issue Next Signed Checkpoint ===== */
+    if (url.pathname === "/api/wave" && request.method === "POST") {
+      try {
+        const body = await readJsonSafe(request);
+        const { cp, sig, pr, c, dr } = body;
+        const key = await getOrCreateHmacKey(env);
+
+        const validSig = await verifyCheckpointSig(key, cp, sig);
+        if (!validSig) {
+          return new Response(JSON.stringify({ ok: false, error: "检查点签名非法或已被篡改" }), { status: 403, headers });
+        }
+
+        const now = Date.now();
+        if (typeof cp.iat !== "number" || now - cp.iat > MAX_SESSION_AGE_MS || now < cp.la - 5000) {
+          return new Response(JSON.stringify({ ok: false, error: "会话已过期或时间戳异常" }), { status: 403, headers });
         }
 
         const simEnv = getOfficialEnv();
-        const verdict = ReplayKit.verifyEndlessReplay(token, simEnv);
-        if (!verdict.ok || verdict.verifiedWaves < 1) {
+        const res = ReplayKit.verifySingleWaveCheckpoint(cp, { pr, c, dr }, simEnv);
+        if (!res.cleared) {
           return new Response(
-            JSON.stringify({ ok: false, error: verdict.error || "回放校验未通过或不足 1 波" }),
+            JSON.stringify({ ok: false, error: `官方引擎重演未通过第 ${res.waveNum} 波（剩余核心生命 ${res.hpAfter}）` }),
             { status: 422, headers }
           );
         }
 
-        const tokenHash = await sha256Hex(token);
-        const board = (await env.LB_KV.get("board_v1", "json")) || { entries: [], firstClears: {} };
-        if (!Array.isArray(board.entries)) board.entries = [];
-        if (!board.firstClears || typeof board.firstClears !== "object") board.firstClears = {};
-
-        // Prevent duplicate replay flooding
-        const dupIdx = board.entries.findIndex((e) => e.tokenHash === tokenHash);
-        if (dupIdx !== -1) {
-          const pub = sanitizeBoardForPublic(board);
+        // Anti-speedhack / Anti-bot wall-clock check: cannot beat a wave faster than 2.25x real speed!
+        const elapsedMs = now - cp.la;
+        const minExpectedMs = Math.floor((res.waveSimSec / MAX_SPEED_FACTOR) * 1000);
+        if (elapsedMs < minExpectedMs) {
           return new Response(
             JSON.stringify({
-              ok: true,
-              duplicate: true,
-              verifiedWaves: verdict.verifiedWaves,
-              rank: dupIdx + 1,
-              wonBounty: null,
-              entries: pub.entries,
-              firstClears: pub.firstClears,
+              ok: false,
+              error: `检测到异常加速/脚本提交（第 ${res.waveNum} 波耗时 ${(elapsedMs / 1000).toFixed(1)}s < 合法最短 ${(minExpectedMs / 1000).toFixed(1)}s）`,
             }),
-            { status: 200, headers }
+            { status: 422, headers }
           );
         }
 
-        const now = new Date().toISOString();
+        const nextCp = res.nextCp;
+        nextCp.la = now;
+        nextCp.wt = [...(nextCp.wt || []), { w: res.waveNum, sim: res.waveSimSec, real: +(elapsedMs / 1000).toFixed(1) }].slice(-24);
+        const nextSig = await signCheckpoint(key, nextCp);
+
+        return new Response(
+          JSON.stringify({ ok: true, verifiedWave: nextCp.w, cp: nextCp, sig: nextSig }),
+          { status: 200, headers }
+        );
+      } catch (err) {
+        return new Response(JSON.stringify({ ok: false, error: err.message }), { status: 422, headers });
+      }
+    }
+
+    /* ===== 3. Final Leaderboard & First-Clear Bounty Submission (Signed Checkpoint ONLY!) ===== */
+    if (url.pathname === "/api/submit" && request.method === "POST") {
+      try {
+        const body = await readJsonSafe(request);
+        const { cp, sig } = body;
+        const name = cleanText(body.name, 16) || "匿名架构师";
+        const contact = cleanText(body.contact, 64);
+
+        const key = await getOrCreateHmacKey(env);
+        const validSig = await verifyCheckpointSig(key, cp, sig);
+        if (!validSig) {
+          return new Response(JSON.stringify({ ok: false, error: "提交拒绝：缺少合法的服务端逐波签名检查点" }), { status: 403, headers });
+        }
+
+        if (!Number.isInteger(cp.w) || cp.w < 1) {
+          return new Response(JSON.stringify({ ok: false, error: "至少需要通过云端引擎验真守住第 1 波才能上榜" }), { status: 422, headers });
+        }
+
+        const now = Date.now();
+        if (now - cp.iat > MAX_SESSION_AGE_MS) {
+          return new Response(JSON.stringify({ ok: false, error: "会话已超过 2 小时有效期，无法提交" }), { status: 403, headers });
+        }
+
+        const totalMinMs = Math.floor(((cp.ts || 0) / MAX_SPEED_FACTOR) * 1000);
+        if (now - cp.iat < totalMinMs) {
+          return new Response(JSON.stringify({ ok: false, error: "总对局耗时异常（疑似加速脚本）" }), { status: 422, headers });
+        }
+
+        const board = (await env.LB_KV.get("board_v1", "json")) || { entries: [], firstClears: {}, usedSids: [] };
+        if (!Array.isArray(board.entries)) board.entries = [];
+        if (!board.firstClears || typeof board.firstClears !== "object") board.firstClears = {};
+        if (!Array.isArray(board.usedSids)) board.usedSids = [];
+
+        if (board.usedSids.includes(cp.sid)) {
+          return new Response(JSON.stringify({ ok: false, error: "该局成绩已提交过，禁止重复刷榜" }), { status: 409, headers });
+        }
+
+        const nowIso = new Date(now).toISOString();
         const record = {
           name,
-          waves: verdict.verifiedWaves,
-          hp: verdict.finalCoreHp,
-          picksCount: verdict.picks.length,
+          waves: cp.w,
+          hp: cp.hp,
+          picksCount: cp.pk || 0,
           verified: true,
-          tokenHash,
-          at: now,
+          sid: cp.sid,
+          at: nowIso,
         };
+
+        board.usedSids.push(cp.sid);
+        if (board.usedSids.length > 500) board.usedSids = board.usedSids.slice(-500);
 
         board.entries.push(record);
         board.entries.sort((a, b) => (b.waves - a.waves) || (b.hp - a.hp));
@@ -4190,21 +4487,30 @@ export default {
 
         let wonBounty = null;
         for (const b of BOUNTY_WAVES) {
-          if (verdict.verifiedWaves >= b.wave && !board.firstClears[b.id]) {
+          if (cp.w >= b.wave && !board.firstClears[b.id]) {
             const claimCode = makeClaimCode();
-            board.firstClears[b.id] = { name, waves: verdict.verifiedWaves, at: now, claimCode, token };
-            wonBounty = { id: b.id, wave: b.wave, prize: b.prize, claimCode };
+            // Private fields (contact, claimCode, waveTimings) stored ONLY in LB_KV!
+            board.firstClears[b.id] = {
+              name,
+              contact: contact || "(未填写，等待凭兑奖码联系)",
+              waves: cp.w,
+              at: nowIso,
+              claimCode,
+              sid: cp.sid,
+              waveTimings: cp.wt || [],
+            };
+            wonBounty = { id: b.id, wave: b.wave, prize: b.prize, claimCode, hasContact: !!contact };
           }
         }
 
         await env.LB_KV.put("board_v1", JSON.stringify(board));
-        const rank = board.entries.findIndex((e) => e.tokenHash === tokenHash) + 1;
+        const rank = board.entries.findIndex((e) => e.sid === cp.sid) + 1;
         const pub = sanitizeBoardForPublic(board);
 
         return new Response(
           JSON.stringify({
             ok: true,
-            verifiedWaves: verdict.verifiedWaves,
+            verifiedWaves: cp.w,
             rank: rank || null,
             wonBounty,
             entries: pub.entries,

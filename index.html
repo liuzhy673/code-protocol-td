@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CODE: PROTOCOL — 代码防线协议</title>
-  <link rel="stylesheet" href="style.css?v=20261228d" />
+  <link rel="stylesheet" href="style.css?v=20261229a" />
 </head>
 <body>
   <!-- 开场封面 -->
@@ -176,7 +176,7 @@
       <div id="rogue-hud-bar" class="rogue-hud-bar hidden">
         <span class="rogue-best-tag" id="rogue-best-tag">🏆 最高 WAVE 0</span>
         <div id="rogue-shop-btns" class="rogue-shop-btns">
-          <button id="btn-rogue-patch" class="tac-btn tac-btn-sm tac-btn-amber" title="消耗军费为全图所有家族注入永久 +8% 伤害补丁（价格递增）">⚡ 全员+8% (120🪙)</button>
+          <button id="btn-rogue-patch" class="tac-btn tac-btn-sm tac-btn-amber" title="消耗军费为全图所有家族注入永久 +15% 基础伤害补丁（纯加算，价格递增）">⚡ 全员+15% (120🪙)</button>
           <button id="btn-rogue-heal" class="tac-btn tac-btn-sm" title="消耗 180 军费修复基地核心 +1 点生命（上限最高可加固至 25）">❤️ 修核心+1 (180🪙)</button>
         </div>
         <div id="rogue-active-list" class="rogue-active-list"></div>
@@ -417,11 +417,14 @@
       <!-- 无尽肉鸽模式：防作弊回放凭证 + 排行榜提交区 -->
       <div id="replay-submit-box" class="replay-submit-box hidden">
         <div class="rs-head">
-          <span class="head-tag tag-gold">🛡️ 防作弊操作回放凭证</span>
-          <span id="rs-status" class="mono-dim">确定性状态机回放校验（F12 改参数无效）</span>
+          <span class="head-tag tag-gold">🛡️ 云端逐波签名验真</span>
+          <span id="rs-status" class="mono-dim">每波经 Cloudflare 官方引擎加密重演（F12/脚本无效）</span>
         </div>
         <div class="rs-row">
-          <input id="rs-nick-input" class="coop-input rs-nick" type="text" maxlength="16" placeholder="输入你的昵称上榜（最多16字）" />
+          <input id="rs-nick-input" class="coop-input rs-nick" type="text" maxlength="16" placeholder="公开榜单昵称（最多16字）" />
+          <input id="rs-contact-input" class="coop-input rs-nick" type="text" maxlength="64" placeholder="选填联系方式 QQ/邮箱（仅作者后台可见，绝不公开，冲首杀领奶茶用）" />
+        </div>
+        <div class="rs-row">
           <button id="btn-rs-submit" class="tac-btn tac-btn-sm tac-btn-amber">🏆 验真并上榜</button>
           <button id="btn-rs-copy" class="tac-btn tac-btn-sm">📋 复制回放码</button>
           <button id="btn-rs-open-lb" class="tac-btn tac-btn-sm">查看榜单</button>
@@ -523,14 +526,14 @@
     </div>
   </div>
 
-  <script src="js/audio.js?v=20261228d"></script>
-  <script src="js/stages.js?v=20261228d"></script>
-  <script src="js/sprites.js?v=20261228d"></script>
-  <script src="js/td_engine.js?v=20261228d"></script>
-  <script src="js/replay.js?v=20261228d"></script>
-  <script src="js/leaderboard.js?v=20261228d"></script>
-  <script src="js/ending_mv.js?v=20261228d"></script>
-  <script src="js/net.js?v=20261228d"></script>
-  <script src="js/app.js?v=20261228d"></script>
+  <script src="js/audio.js?v=20261229a"></script>
+  <script src="js/stages.js?v=20261229a"></script>
+  <script src="js/sprites.js?v=20261229a"></script>
+  <script src="js/td_engine.js?v=20261229a"></script>
+  <script src="js/replay.js?v=20261229a"></script>
+  <script src="js/leaderboard.js?v=20261229a"></script>
+  <script src="js/ending_mv.js?v=20261229a"></script>
+  <script src="js/net.js?v=20261229a"></script>
+  <script src="js/app.js?v=20261229a"></script>
 </body>
 </html>

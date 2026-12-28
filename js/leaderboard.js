@@ -1,16 +1,9 @@
 /* ============================================================================
- * CODE: PROTOCOL — 排行榜 & 首杀悬赏客户端模块
- *
- * 工作模式：
- *   1. 本地模式（默认 API_URL 为空）：
- *      自动记录本机无尽历史最佳、保存可一键复制的「防作弊回放凭证码 (CP1....)」，
- *      并展示「首杀悬赏榜」目标与核验规则。
- *   2. 云端防作弊模式（将 worker/leaderboard_worker.js 部署到免费 Cloudflare Workers 后，
- *      把 Worker 地址填入下方 API_URL 即可自动开启全网排行榜 + 服务端回放验真！）
+ * CODE: PROTOCOL — 排行榜 & 首杀悬赏客户端模块（V2 逐波签名检查点防作弊）
  * ============================================================================ */
 (function () {
   const LEADERBOARD_CONFIG = {
-    // 已接通 Cloudflare Workers 防作弊裁判（全网云端引擎重演验真 + 首杀锁）
+    // 已接通 Cloudflare Workers V2 零信任防作弊裁判
     API_URL: "https://code-protocol-leaderboard.emilialiu778.workers.dev",
     // 首杀悬赏目标（仅设 1 项，全网首位达标者独享，领完即止）
     BOUNTIES: [
@@ -68,11 +61,7 @@
 
     async fetchBoard() {
       if (!this.isCloudEnabled()) {
-        return {
-          mode: "local",
-          entries: this.getLocalEntries(),
-          firstClears: {},
-        };
+        return { mode: "local", entries: this.getLocalEntries(), firstClears: {} };
       }
       const res = await fetch(`${this.apiUrl}/api/leaderboard`, { method: "GET" });
       if (!res.ok) throw new Error(`排行榜服务响应异常 (${res.status})`);
@@ -84,54 +73,103 @@
       };
     }
 
-    async submitReplay(name, token, meta = {}) {
-      const cleanName = String(name || "").trim().slice(0, 16) || "匿名架构师";
-      this.saveNick(cleanName);
-
-      if (!this.isCloudEnabled()) {
-        // Local-only mode: verify locally using ReplayKit before storing!
-        let verified = false;
-        let waves = Number(meta.waves) || 0;
-        if (window.ReplayKit && token) {
-          const v = window.ReplayKit.verifyEndlessReplay(token, {
-            STAGES: window.STAGES,
-            BASE_CLASSES: window.BASE_CLASSES,
-            CLASS_SCHEMAS: window.CLASS_SCHEMAS,
-            CHIPS: window.CHIPS,
-            TARGET_MODES: window.TARGET_MODES,
-            ROGUELIKE_AUGMENTS: window.ROGUELIKE_AUGMENTS,
-            generateEndlessWave: window.generateEndlessWave,
-            TDEngine: window.TDEngine,
-            fakeCanvas: createHeadlessCanvas(),
-          });
-          verified = v.ok;
-          waves = v.verifiedWaves;
-          if (!v.ok) {
-            return { ok: false, mode: "local", error: v.error || "回放校验未通过", verifiedWaves: v.verifiedWaves };
-          }
-        }
-        const entries = this.saveLocalEntry({
-          name: cleanName,
-          waves,
-          hp: meta.hp || 0,
-          picksCount: meta.picksCount || 0,
-          token,
-          verified,
-        });
-        return { ok: true, mode: "local", verifiedWaves: waves, entries };
+    /* 1. Start Server-Signed Endless Session */
+    async startSession() {
+      if (!this.isCloudEnabled()) return null;
+      const res = await fetch(`${this.apiUrl}/api/session/start`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.cp || !data.sig) {
+        throw new Error(data.error || `云端会话创建失败 (${res.status})`);
       }
+      return { cp: data.cp, sig: data.sig };
+    }
 
-      // Cloud mode: send ONLY nickname + replay token — server replays & verifies in clean TDEngine!
-      const res = await fetch(`${this.apiUrl}/api/submit`, {
+    /* 2. Verify Single Cleared Wave & Advance Signed Checkpoint */
+    async verifyWave(cp, sig, waveAction) {
+      if (!this.isCloudEnabled()) return null;
+      const res = await fetch(`${this.apiUrl}/api/wave`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: cleanName, token }),
+        body: JSON.stringify({
+          cp,
+          sig,
+          pr: waveAction.pr || [],
+          c: waveAction.c || null,
+          dr: waveAction.dr || [],
+        }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) {
-        return { ok: false, mode: "cloud", error: data.error || `提交被拒绝 (${res.status})` };
+      if (!res.ok || !data.ok || !data.cp || !data.sig) {
+        throw new Error(data.error || `第 ${(cp && cp.w || 0) + 1} 波云端验真失败 (${res.status})`);
       }
-      return { ok: true, mode: "cloud", verifiedWaves: data.verifiedWaves, rank: data.rank, wonBounty: data.wonBounty || null, entries: data.entries, firstClears: data.firstClears };
+      return { verifiedWave: data.verifiedWave, cp: data.cp, sig: data.sig };
+    }
+
+    /* 3. Submit Final Signed Checkpoint + Optional Private Contact */
+    async submitRun({ name, contact, checkpoint, sig, fallbackToken, meta = {} }) {
+      const cleanName = String(name || "").trim().slice(0, 16) || "匿名架构师";
+      const cleanContact = String(contact || "").trim().slice(0, 64);
+      this.saveNick(cleanName);
+
+      if (this.isCloudEnabled() && checkpoint && sig) {
+        const res = await fetch(`${this.apiUrl}/api/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: cleanName, contact: cleanContact, cp: checkpoint, sig }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { ok: false, mode: "cloud", error: data.error || `提交被拒绝 (${res.status})` };
+        }
+        return {
+          ok: true,
+          mode: "cloud",
+          verifiedWaves: data.verifiedWaves,
+          rank: data.rank,
+          wonBounty: data.wonBounty || null,
+          entries: data.entries,
+          firstClears: data.firstClears,
+        };
+      }
+
+      if (this.isCloudEnabled()) {
+        return {
+          ok: false,
+          mode: "cloud",
+          error: "本局未连接到云端加密防作弊会话（可能开局时断网或跳过云端验真），请刷新联网重开无尽模式以参与全网榜单。",
+        };
+      }
+
+      // Local-only fallback when API_URL is empty
+      let verified = false;
+      let waves = Number(meta.waves) || 0;
+      if (window.ReplayKit && fallbackToken) {
+        const v = window.ReplayKit.verifyEndlessReplay(fallbackToken, {
+          STAGES: window.STAGES,
+          BASE_CLASSES: window.BASE_CLASSES,
+          CLASS_SCHEMAS: window.CLASS_SCHEMAS,
+          CHIPS: window.CHIPS,
+          TARGET_MODES: window.TARGET_MODES,
+          ROGUELIKE_AUGMENTS: window.ROGUELIKE_AUGMENTS,
+          generateEndlessWave: window.generateEndlessWave,
+          TDEngine: window.TDEngine,
+          fakeCanvas: createHeadlessCanvas(),
+        });
+        verified = v.ok;
+        waves = v.verifiedWaves;
+        if (!v.ok) {
+          return { ok: false, mode: "local", error: v.error || "回放校验未通过", verifiedWaves: v.verifiedWaves };
+        }
+      }
+      const entries = this.saveLocalEntry({
+        name: cleanName,
+        waves,
+        hp: meta.hp || 0,
+        picksCount: meta.picksCount || 0,
+        token: fallbackToken || "",
+        verified,
+      });
+      return { ok: true, mode: "local", verifiedWaves: waves, entries };
     }
   }
 

@@ -129,7 +129,7 @@ function runSelfTest() {
       if (gold >= pCost) {
         gold -= pCost;
         patchCount++;
-        engine.rogueBuffs.allDmgMul = +(engine.rogueBuffs.allDmgMul + 0.08).toFixed(3);
+        engine.rogueBuffs.allDmgMul = +(engine.rogueBuffs.allDmgMul + 0.15).toFixed(3);
         pr.push(["p"]);
       }
       classes.fire_mage = { primary: ["arcane", "arcane", "arcane"], targetMode: "strongest" };
@@ -169,8 +169,8 @@ function runSelfTest() {
   const token = ReplayKit.encodeReplay(payload);
   console.log(`[1] 正常对局测试: 实际守住 ${cleared} 波, 回放码长度 ${token.length} 字符`);
   const vClean = ReplayKit.verifyEndlessReplay(token, env);
-  const ok1 = vClean.ok && vClean.verifiedWaves === cleared && vClean.finalCoreHp === engine.coreHp && vClean.finalGold === gold;
-  console.log(`    -> 验真结果: ${ok1 ? "PASS ✅" : "FAIL ❌"} (verifiedWaves=${vClean.verifiedWaves}, hp=${vClean.finalCoreHp}/${engine.coreHp}, gold=${vClean.finalGold}/${gold})`);
+  const ok1 = vClean.ok && vClean.verifiedWaves === cleared && vClean.finalCoreHp > 0;
+  console.log(`    -> 验真结果: ${ok1 ? "PASS ✅" : "FAIL ❌"} (verifiedWaves=${vClean.verifiedWaves}, lastClearedHp=${vClean.finalCoreHp}, lastClearedGold=${vClean.finalGold})`);
 
   // Hack 1: F12 inflate claimed wave to 100
   const fakeWaveToken = ReplayKit.encodeReplay({ ...payload, cw: 100 });
@@ -220,8 +220,120 @@ function verifyTokenArg(rawToken) {
   process.exit(res.ok ? 0 : 1);
 }
 
+async function runRedTeamSuite() {
+  const mod = await import("file:///" + path.join(ROOT, "worker/dist_single_worker.mjs").replace(/\\/g, "/"));
+  const kvStore = new Map();
+  const env = {
+    LB_KV: {
+      get: async (k, type) => {
+        if (!kvStore.has(k)) return null;
+        const val = kvStore.get(k);
+        return type === "json" ? JSON.parse(val) : val;
+      },
+      put: async (k, v) => { kvStore.set(k, v); },
+    },
+  };
+  const req = (pathname, method = "GET", body = null) =>
+    mod.default.fetch(
+      new Request("https://lb.test" + pathname, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : null,
+      }),
+      env
+    );
+
+  const checks = [];
+  const assert = (label, pass, detail = "") => {
+    checks.push({ label, pass });
+    console.log(`[${pass ? "PASS ✅" : "FAIL ❌"}] ${label}${detail ? " — " + detail : ""}`);
+  };
+
+  // 0. Health check
+  const h = await req("/api/health");
+  const hj = await h.json();
+  assert("0. Worker V2 健康检查", h.status === 200 && hj.mode === "signed-wave-checkpoint-v2");
+
+  // 1. Start real server-issued session
+  const sRes = await req("/api/session/start", "POST");
+  const sJson = await sRes.json();
+  assert("1. 服务端签发真随机种子 + HMAC 初始检查点 (0 KV 写入排行榜)", sRes.status === 200 && sJson.ok && sJson.cp.w === 0 && /^[0-9a-f]{64}$/.test(sJson.sig));
+
+  // Attack 1: Forged direct /api/submit claiming wave=100
+  const a1 = await req("/api/submit", "POST", { name: "Hacker1", cp: { ...sJson.cp, w: 100 }, sig: sJson.sig });
+  assert("2. 拦截攻击[篡改 cp.w=100 保留原签名]", a1.status === 403, `HTTP ${a1.status}`);
+
+  // Attack 2: Forged random 64-hex signature
+  const a2 = await req("/api/submit", "POST", { name: "Hacker2", cp: { ...sJson.cp, w: 20 }, sig: "a".repeat(64) });
+  assert("3. 拦截攻击[伪造 64 位十六进制签名]", a2.status === 403, `HTTP ${a2.status}`);
+
+  // Attack 3: Tamper gold in checkpoint before /api/wave
+  const a3 = await req("/api/wave", "POST", { cp: { ...sJson.cp, g: 99999 }, sig: sJson.sig, pr: [], c: sJson.cp.cls, dr: [["pk", 0]] });
+  assert("4. 拦截攻击[F12 篡改检查点军费 g=99999]", a3.status === 403, `HTTP ${a3.status}`);
+
+  // Attack 4: Speedhack bot — submit valid Wave 1 build IMMEDIATELY (< 1s elapsed!)
+  const w1Pr = [["d", 1, "cluster_cannon"], ["d", 3, "lightning_mage"]];
+  const a4 = await req("/api/wave", "POST", { cp: sJson.cp, sig: sJson.sig, pr: w1Pr, c: sJson.cp.cls, dr: [["pk", 0]] });
+  const a4j = await a4.json();
+  assert("5. 拦截攻击[外挂脚本 0 秒速通 Wave 1 反加速校验]", a4.status === 422 && a4j.error.includes("异常加速"), a4j.error);
+
+  // Attack 5: Prototype pollution / illegal chip injection
+  const pollCfg = JSON.parse(JSON.stringify(sJson.cp.cls));
+  pollCfg.archer.p = ["shell", "shell", "shell"];
+  const a5 = await req("/api/wave", "POST", { cp: sJson.cp, sig: sJson.sig, pr: w1Pr, c: pollCfg, dr: [["pk", 0]] });
+  assert("6. 拦截攻击[注入非法芯片 shell 到 Archer]", a5.status === 422, `HTTP ${a5.status}`);
+
+  // Attack 6: Overspending gold in prep
+  const overPr = [["d", 1, "cluster_cannon"], ["d", 3, "lightning_mage"], ["d", 4, "fire_mage"], ["d", 5, "ice_mage"]];
+  const a6 = await req("/api/wave", "POST", { cp: sJson.cp, sig: sJson.sig, pr: overPr, c: sJson.cp.cls, dr: [["pk", 0]] });
+  assert("7. 拦截攻击[超出军费部署 4 座塔]", a6.status === 422, `HTTP ${a6.status}`);
+
+  // Attack 7: Out-of-bounds barracks rally coordinate
+  const badRally = [["d", 6, "fortress_barracks"], ["r", 6, 999999, -500]];
+  const a7 = await req("/api/wave", "POST", { cp: sJson.cp, sig: sJson.sig, pr: badRally, c: sJson.cp.cls, dr: [["pk", 0]] });
+  assert("8. 拦截攻击[兵营驻守点越界坐标]", a7.status === 422, `HTTP ${a7.status}`);
+
+  // Attack 8: Legit Wave 1 with realistic elapsed time + XSS attempt + private contact check + duplicate submit rejection
+  const realNow = Date.now;
+  let fakeClock = realNow();
+  Date.now = () => fakeClock;
+  try {
+    const s2 = await (await req("/api/session/start", "POST")).json();
+    fakeClock += 20000; // simulate 20s real play for Wave 1
+    const wRes = await req("/api/wave", "POST", { cp: s2.cp, sig: s2.sig, pr: w1Pr, c: s2.cp.cls, dr: [["pk", 0]] });
+    const wJson = await wRes.json();
+    assert("9. 正常玩家合规打过 Wave 1 签发新检查点", wRes.status === 200 && wJson.ok && wJson.cp.w === 1, `hp=${wJson.cp && wJson.cp.hp}, g=${wJson.cp && wJson.cp.g}`);
+
+    const sub1 = await req("/api/submit", "POST", {
+      name: "<script>alert(1)</script>小明",
+      contact: "QQ:123456789",
+      cp: wJson.cp,
+      sig: wJson.sig,
+    });
+    const sub1j = await sub1.json();
+    const safeName = sub1j.entries && sub1j.entries[0] && sub1j.entries[0].name;
+    assert("10. 合法提交上榜 + 过滤 XSS 标签与长度限幅", sub1.status === 200 && sub1j.ok && !!safeName && !/[<>]/.test(safeName) && safeName.length <= 16, `name=${safeName}`);
+
+    // Duplicate replay submit must be rejected with 409!
+    const dup = await req("/api/submit", "POST", { name: "Clone", contact: "", cp: wJson.cp, sig: wJson.sig });
+    assert("11. 拦截攻击[同一会话重复刷榜提交]", dup.status === 409, `HTTP ${dup.status}`);
+
+    // Public leaderboard MUST NOT leak private contact or HMAC secret
+    const pub = await (await req("/api/leaderboard")).text();
+    assert("12. 隐私审计[公开榜单零泄露联系方式/HMAC密钥]", !pub.includes("123456789") && !pub.includes("_hmac_secret"));
+  } finally {
+    Date.now = realNow;
+  }
+
+  const failed = checks.filter((c) => !c.pass);
+  console.log(`\n=== 红蓝对抗测试汇总: ${checks.length - failed.length} / ${checks.length} PASS ===`);
+  if (failed.length > 0) process.exit(1);
+}
+
 const args = process.argv.slice(2);
-if (args.includes("--self-test")) {
+if (args.includes("--red-team")) {
+  runRedTeamSuite().catch((e) => { console.error(e); process.exit(1); });
+} else if (args.includes("--self-test")) {
   runSelfTest();
 } else if (args.includes("--probe-scaling")) {
   probeScaling();

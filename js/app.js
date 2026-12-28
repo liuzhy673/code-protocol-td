@@ -41,6 +41,8 @@
       this.roguePatchCount = 0;
       this.leaderboard = window.LeaderboardClient ? new window.LeaderboardClient() : null;
       this.replayRun = null;
+      this.cloudSession = null;
+      this.cloudSessionGen = 0;
       this.currentWavePrep = [];
       this.lastReplayToken = "";
       this.seenTips = new Set();
@@ -1002,11 +1004,16 @@
       }
       this.roguePicks = [];
       this.roguePatchCount = 0;
+      this.cloudSessionGen++;
+      this.cloudSession = null;
       this.replayRun = this.stage.isEndless
         ? { v: 1, s: (Math.floor(Math.random() * 0x7ffffffe) + 1), w: [] }
         : null;
       this.currentWavePrep = [];
       this.lastReplayToken = "";
+      if (this.stage.isEndless && !coopOpts && this.leaderboard && this.leaderboard.isCloudEnabled()) {
+        this.initCloudEndlessSession(this.cloudSessionGen);
+      }
       $("#rogue-draft-overlay").classList.remove("active");
       this.gold = this.stage.startGold || 0;
       this.waveIdx = 0;
@@ -1104,22 +1111,66 @@
       return 120 + this.roguePatchCount * 40;
     }
 
+    initCloudEndlessSession(gen) {
+      const sess = { cp: null, sig: null, pending: null, error: null, gen };
+      this.cloudSession = sess;
+      sess.pending = this.leaderboard
+        .startSession()
+        .then((res) => {
+          if (this.cloudSessionGen !== gen || !res) return;
+          sess.cp = res.cp;
+          sess.sig = res.sig;
+          if (this.replayRun) this.replayRun.s = res.cp.s;
+          sess.error = null;
+        })
+        .catch((err) => {
+          if (this.cloudSessionGen !== gen) return;
+          sess.error = err.message || "云端防作弊会话连接失败";
+        });
+    }
+
+    queueCloudWaveVerify(wIdx) {
+      const sess = this.cloudSession;
+      if (!sess || !this.leaderboard || !this.leaderboard.isCloudEnabled() || !this.replayRun) return;
+      const gen = sess.gen;
+      const wRec = this.replayRun.w[wIdx];
+      if (!wRec) return;
+      const snapshotRec = {
+        pr: [...(wRec.pr || [])],
+        c: wRec.c ? JSON.parse(JSON.stringify(wRec.c)) : null,
+        dr: [...(wRec.dr || [])],
+      };
+      const prev = sess.pending || Promise.resolve();
+      sess.pending = prev.then(async () => {
+        if (this.cloudSessionGen !== gen || sess.error || !sess.cp || !sess.sig) return;
+        try {
+          const res = await this.leaderboard.verifyWave(sess.cp, sess.sig, snapshotRec);
+          if (this.cloudSessionGen !== gen || !res) return;
+          sess.cp = res.cp;
+          sess.sig = res.sig;
+        } catch (err) {
+          if (this.cloudSessionGen !== gen) return;
+          sess.error = err.message || `第 ${wIdx + 1} 波云端验真失败`;
+        }
+      });
+    }
+
     buyRoguePatch() {
       if (!this.stage || !this.stage.isEndless || this.isLocked()) return;
       const cost = this.getRoguePatchCost();
       if (this.gold < cost) return;
       this.spendGold(cost);
       this.roguePatchCount++;
-      this.engine.rogueBuffs.allDmgMul = +((this.engine.rogueBuffs.allDmgMul || 1) + 0.08).toFixed(3);
+      this.engine.rogueBuffs.allDmgMul = +((this.engine.rogueBuffs.allDmgMul || 1) + 0.15).toFixed(3);
       if (this.replayRun && !this.coop.active) this.currentWavePrep.push(["p"]);
       this.roguePicks.push({
         id: `prep_patch_${this.roguePatchCount}`,
-        code: `All.dmg += 8%`,
-        desc: `备战热修补丁 #${this.roguePatchCount}：全家族所有炮台基础伤害永久 +8%（加算）`,
+        code: `All.dmg += 15%`,
+        desc: `备战热修补丁 #${this.roguePatchCount}：全家族所有炮台基础伤害永久 +15%（加算）`,
       });
       window.TacAudio.upgradePulse();
       this.renderRogueHud();
-      this.showPingToast(`⚡ 全员伤害补丁 +8% 已注入！（当前加算总倍率 ${Math.round(this.engine.rogueBuffs.allDmgMul * 100)}%）`);
+      this.showPingToast(`⚡ 全员伤害补丁 +15% 已注入！（当前加算总倍率 ${Math.round(this.engine.rogueBuffs.allDmgMul * 100)}%）`);
     }
 
     buyRogueHeal() {
@@ -1150,7 +1201,7 @@
       if (patchBtn) {
         const pCost = this.getRoguePatchCost();
         const mulPct = Math.round(((this.engine && this.engine.rogueBuffs && this.engine.rogueBuffs.allDmgMul) || 1) * 100);
-        patchBtn.textContent = mulPct > 100 ? `⚡ 全员+8% (${pCost}🪙 · ${mulPct}%)` : `⚡ 全员+8% (${pCost}🪙)`;
+        patchBtn.textContent = mulPct > 100 ? `⚡ 全员+15% (${pCost}🪙 · ${mulPct}%)` : `⚡ 全员+15% (${pCost}🪙)`;
         patchBtn.disabled = locked || this.gold < pCost;
       }
       const healBtn = $("#btn-rogue-heal");
@@ -1196,6 +1247,7 @@
       const finishDraft = () => {
         $("#rogue-draft-overlay").classList.remove("active");
         this.renderRogueHud();
+        this.queueCloudWaveVerify(clearedWaveNum - 1);
         this.captureWaveSnapshot();
         if (this.stage.prepSeconds > 0 && (!this.coop.active || this.coop.role === 1)) {
           this.startPrepTimer(this.stage.prepSeconds);
@@ -2860,13 +2912,27 @@
       const btn = $("#btn-rs-submit");
       const fb = $("#rs-feedback");
       const nick = ($("#rs-nick-input") && $("#rs-nick-input").value) || "匿名架构师";
-      if (btn) { btn.disabled = true; btn.textContent = "⏳ 引擎重演校验中..."; }
-      if (fb) { fb.classList.remove("hidden", "err"); fb.textContent = "正在通过确定性状态机重演本局操作..."; }
+      const contact = ($("#rs-contact-input") && $("#rs-contact-input").value) || "";
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ 等待云端签名核验..."; }
+      if (fb) { fb.classList.remove("hidden", "err"); fb.textContent = "正在同步逐波 HMAC 签名检查点至 Cloudflare 官方裁判..."; }
       try {
-        const res = await this.leaderboard.submitReplay(nick, this.lastReplayToken, {
-          waves: this.waveIdx,
-          hp: this.engine.coreHp,
-          picksCount: this.roguePicks.length,
+        if (this.cloudSession && this.cloudSession.pending) {
+          await this.cloudSession.pending;
+        }
+        if (this.cloudSession && this.cloudSession.error) {
+          throw new Error(this.cloudSession.error);
+        }
+        const res = await this.leaderboard.submitRun({
+          name: nick,
+          contact,
+          checkpoint: this.cloudSession ? this.cloudSession.cp : null,
+          sig: this.cloudSession ? this.cloudSession.sig : null,
+          fallbackToken: this.lastReplayToken,
+          meta: {
+            waves: this.waveIdx,
+            hp: this.engine.coreHp,
+            picksCount: this.roguePicks.length,
+          },
         });
         if (!res.ok) {
           if (fb) { fb.classList.add("err"); fb.textContent = `❌ 校验未通过：${res.error || "数据异常"}`; }
@@ -2876,10 +2942,13 @@
         if (fb) {
           fb.classList.remove("err");
           if (res.mode === "cloud" && res.wonBounty) {
-            fb.textContent = `🎉 恭喜拿下全网 WAVE ${res.wonBounty.wave}+ 首杀！奖品：${res.wonBounty.prize}｜专属兑奖码：${res.wonBounty.claimCode}（请截图找作者核销，全网已自动标记为已领完）`;
+            const contactTip = res.wonBounty.hasContact
+              ? "你留的私密联系方式已安全存入作者后台（全网不可见），作者会主动联系你发蜜桃四季春！"
+              : "你未填联系方式，请截图保存此兑奖码，前往项目 GitHub Issues 留言认领！";
+            fb.textContent = `🎉 恭喜拿下全网 WAVE ${res.wonBounty.wave}+ 首杀！奖品：${res.wonBounty.prize}｜专属兑奖码：${res.wonBounty.claimCode}。${contactTip}`;
           } else {
             fb.textContent = res.mode === "cloud"
-              ? `✅ 云端裁判重演通过！官方认证守住 WAVE ${res.verifiedWaves}，当前全网排名 #${res.rank || "?"}！`
+              ? `✅ 云端裁判逐波重演通过！官方认证守住 WAVE ${res.verifiedWaves}，当前全网排名 #${res.rank || "?"}！`
               : `✅ 官方引擎重演通过！认证守住 WAVE ${res.verifiedWaves}，已记入本机榜（点击「复制回放码」可向作者核验首杀）！`;
           }
         }

@@ -5,9 +5,9 @@
    * ============================================================================ */
   const BALANCE_CONFIG = {
     // 1. 群伤 / 群体效果最大命中人数上限（设为 999 表示无上限）
-    cannonMaxTargets: 3,         // 重炮台（含焦土/震荡/集束）单发炮弹最多命中敌人数
-    lavaPoolMaxTargets: 3,       // 焦土炮熔岩地面每次灼烧最多命中敌人数
-    vanguardBlastMaxTargets: 3,  // 爆破营士兵阵亡自爆最多命中敌人数
+    cannonMaxTargets: 4,         // 重炮台（含焦土/震荡/集束）单发炮弹最多命中敌人数
+    lavaPoolMaxTargets: 4,       // 焦土炮熔岩地面每次灼烧最多命中敌人数
+    vanguardBlastMaxTargets: 4,  // 爆破营士兵阵亡自爆最多命中敌人数
     iceSlowMaxTargets: 4,        // 寒冰法范围减速 / 寒霜脉冲最多影响敌人数
     lightningMaxTargets: 3,      // 雷电法连锁闪电最多弹射敌人数
     pierceExtraTargets: 2,       // 贯穿弓额外贯穿目标数（主目标 + 2 = 3 名）
@@ -21,13 +21,13 @@
     sniperDmgMul: 3.1,           // 重狙弓穿甲狙击倍率
     mageArcaneDmg: 25,           // 法师单发基础法伤
     lightningChainDmg: 50,       // 雷电法连锁闪电伤害
-    fireBurnDps: 22,             // 烈焰法持续灼烧每秒法伤
+    fireBurnDps: 20,             // 烈焰法持续灼烧每秒法伤
     iceSlowFactor: 0.50,         // 寒冰法减速后剩余移速比例（0.50 = 减速 50%）
-    cannonShellDmg: 50,          // 重炮高爆弹基础物伤
-    lavaImpactMul: 0.82,         // 焦土炮初爆倍率
-    lavaPoolTickDmg: 10,         // 焦土炮地面每跳基础伤害
-    clusterBonusMul: 0.68,       // 集束炮二次分裂伤害倍率
-    quakeStunDur: 0.50,          // 震荡炮眩晕时长（秒）
+    cannonShellDmg: 56,          // 重炮高爆弹基础物伤
+    lavaImpactMul: 0.85,         // 焦土炮初爆倍率
+    lavaPoolTickDmg: 11,         // 焦土炮地面每跳基础伤害
+    clusterBonusMul: 0.72,       // 集束炮二次分裂伤害倍率
+    quakeStunDur: 0.62,          // 震荡炮眩晕时长（秒）
   };
 
   const CHIPS = {

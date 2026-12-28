@@ -4,7 +4,9 @@
   const H = 540;
 
   function dist(ax, ay, bx, by) {
-    return Math.hypot(bx - ax, by - ay);
+    const dx = bx - ax;
+    const dy = by - ay;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -153,6 +155,7 @@
     }
 
     traceFire(pad, classId, slotIdx) {
+      if (this.headless) return;
       const now = this.time;
       const base = getBaseFamily(classId);
       const ownerCls = this.getOwnerConfig(pad.owner).classes || {};
@@ -163,6 +166,7 @@
     }
 
     traceSkill(pad, classId) {
+      if (this.headless) return;
       const now = this.time;
       this.execTrace.skillByClass[classId] = now;
       this.execTrace.padPulse[pad.id] = { kind: "skill", at: now };
@@ -186,7 +190,7 @@
       const maxR = (sch && sch.range) || 165;
       let dx = rawX - pad.x;
       let dy = rawY - pad.y;
-      const d = Math.hypot(dx, dy);
+      const d = Math.sqrt(dx * dx + dy * dy);
       if (d > maxR) {
         dx = (dx / d) * maxR;
         dy = (dy / d) * maxR;
@@ -293,7 +297,7 @@
     }
 
     startLoop() {
-      const FIXED_DT = 0.02; // 50Hz fixed physics tick for bit-exact deterministic replay across all refresh rates & speeds
+      const FIXED_DT = 0.04; // 25Hz fixed physics tick (matches balance_test.js & cloud checkpoint verifier)
       this._simAcc = 0;
       const tick = (ts) => {
         const rawDt = Math.min(0.05, Math.max(0, (ts - this._lastTs) / 1000));
@@ -830,6 +834,7 @@
     }
 
     spawnRing(x, y, color, maxR = 46, kind = "normal") {
+      if (this.headless) return;
       this.rings.push({ x, y, r: 8, maxR, color, kind, life: kind === "quake" || kind === "frost" ? 0.52 : 0.42, maxLife: kind === "quake" || kind === "frost" ? 0.52 : 0.42 });
       if (this.coopMode && this.myRole === 1 && this.pendingEvents.length < 24) {
         this.pendingEvents.push({ k: "ring", x: Math.round(x), y: Math.round(y), r: maxR, c: color });
@@ -837,16 +842,19 @@
     }
 
     spawnMuzzle(x, y, angle, color, size = 14) {
+      if (this.headless) return;
       if (this.muzzles.length > 36) this.muzzles.shift();
       this.muzzles.push({ x, y, angle, color, size, life: 0.14, maxLife: 0.14 });
     }
 
     spawnSlash(x, y, angle, color) {
+      if (this.headless) return;
       if (this.slashes.length > 32) this.slashes.shift();
       this.slashes.push({ x, y, angle, color, life: 0.18, maxLife: 0.18 });
     }
 
     spawnFloatText(x, y, text, color = "#fef08a", size = 12) {
+      if (this.headless) return;
       if (this.floatTexts.length > 26) this.floatTexts.shift();
       this.floatTexts.push({
         x: x + (Math.random() - 0.5) * 14,
@@ -861,6 +869,7 @@
     }
 
     burstParticles(x, y, color, count = 8, style = "spark") {
+      if (this.headless) return;
       if (this.particles.length > 260) {
         this.particles.splice(0, this.particles.length - 220);
       }
@@ -956,7 +965,7 @@
                 .filter((o) => o.alive && o.id !== enemy.id && dist(enemy.x, enemy.y, o.x, o.y) <= 125)
                 .slice(0, 2);
               for (const o of others) {
-                this.beams.push({ x1: enemy.x, y1: enemy.y, x2: o.x, y2: o.y, color: "#00e5ff", kind: "lightning", seed: Math.random() * 1000, life: 0.24, maxLife: 0.24 });
+                if (!this.headless) this.beams.push({ x1: enemy.x, y1: enemy.y, x2: o.x, y2: o.y, color: "#00e5ff", kind: "lightning", seed: Math.random() * 1000, life: 0.24, maxLife: 0.24 });
                 o.hp -= arcDmg;
                 o.hitFlash = 0.1;
                 this.checkDeath(o);
@@ -998,7 +1007,7 @@
         finalDmg *= 1 + dmgBonus;
       }
       if (dmgType === "magic") {
-        if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.28;
+        if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.18;
         finalDmg = Math.max(enemy.magicRes >= 0.85 ? 1 : 3, Math.round(finalDmg * (1 - (enemy.magicRes || 0))));
         if (enemy.magicRes >= 0.65) {
           this.burstParticles(enemy.x, enemy.y, "#c084fc", 4);
@@ -1083,42 +1092,44 @@
       if (this.shake > 0) this.shake = Math.max(0, this.shake - rawDt * 28);
       if (this.coreFlash > 0) this.coreFlash = Math.max(0, this.coreFlash - rawDt * 2.2);
 
-      for (let i = this.rings.length - 1; i >= 0; i--) {
-        const r = this.rings[i];
-        r.life -= rawDt;
-        r.r = 8 + (r.maxR - 8) * (1 - r.life / r.maxLife);
-        if (r.life <= 0) this.rings.splice(i, 1);
-      }
-      for (let i = this.beams.length - 1; i >= 0; i--) {
-        this.beams[i].life -= rawDt;
-        if (this.beams[i].life <= 0) this.beams.splice(i, 1);
-      }
-      for (let i = this.particles.length - 1; i >= 0; i--) {
-        const pt = this.particles[i];
-        pt.x += pt.vx * rawDt;
-        pt.y += pt.vy * rawDt;
-        pt.vx *= pt.style === "smoke" ? 0.91 : 0.94;
-        pt.vy *= pt.style === "smoke" ? 0.91 : 0.94;
-        if (pt.style === "ember") pt.vy -= 36 * rawDt;
-        if (pt.style === "smoke") pt.size += 14 * rawDt;
-        if (pt.style === "shard") pt.rot = (pt.rot || 0) + 7 * rawDt;
-        pt.life -= rawDt;
-        if (pt.life <= 0) this.particles.splice(i, 1);
-      }
-      for (let i = this.muzzles.length - 1; i >= 0; i--) {
-        this.muzzles[i].life -= rawDt;
-        if (this.muzzles[i].life <= 0) this.muzzles.splice(i, 1);
-      }
-      for (let i = this.slashes.length - 1; i >= 0; i--) {
-        this.slashes[i].life -= rawDt;
-        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
-      }
-      for (let i = this.floatTexts.length - 1; i >= 0; i--) {
-        const ft = this.floatTexts[i];
-        ft.y += ft.vy * rawDt;
-        ft.vy *= 0.92;
-        ft.life -= rawDt;
-        if (ft.life <= 0) this.floatTexts.splice(i, 1);
+      if (!this.headless) {
+        for (let i = this.rings.length - 1; i >= 0; i--) {
+          const r = this.rings[i];
+          r.life -= rawDt;
+          r.r = 8 + (r.maxR - 8) * (1 - r.life / r.maxLife);
+          if (r.life <= 0) this.rings.splice(i, 1);
+        }
+        for (let i = this.beams.length - 1; i >= 0; i--) {
+          this.beams[i].life -= rawDt;
+          if (this.beams[i].life <= 0) this.beams.splice(i, 1);
+        }
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const pt = this.particles[i];
+          pt.x += pt.vx * rawDt;
+          pt.y += pt.vy * rawDt;
+          pt.vx *= pt.style === "smoke" ? 0.91 : 0.94;
+          pt.vy *= pt.style === "smoke" ? 0.91 : 0.94;
+          if (pt.style === "ember") pt.vy -= 36 * rawDt;
+          if (pt.style === "smoke") pt.size += 14 * rawDt;
+          if (pt.style === "shard") pt.rot = (pt.rot || 0) + 7 * rawDt;
+          pt.life -= rawDt;
+          if (pt.life <= 0) this.particles.splice(i, 1);
+        }
+        for (let i = this.muzzles.length - 1; i >= 0; i--) {
+          this.muzzles[i].life -= rawDt;
+          if (this.muzzles[i].life <= 0) this.muzzles.splice(i, 1);
+        }
+        for (let i = this.slashes.length - 1; i >= 0; i--) {
+          this.slashes[i].life -= rawDt;
+          if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+        }
+        for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatTexts[i];
+          ft.y += ft.vy * rawDt;
+          ft.vy *= 0.92;
+          ft.life -= rawDt;
+          if (ft.life <= 0) this.floatTexts.splice(i, 1);
+        }
       }
 
       if (!this.stage || this.ended || this.paused) return;
@@ -1190,10 +1201,12 @@
       // Projectiles (with motion trails & flight VFX!)
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
-        if (!p.trail) p.trail = [];
-        p.trail.push({ x: p.x, y: p.y });
-        const maxTrail = p.isCannon ? 9 : (p.vfx === "fire" || p.vfx === "pierce" ? 8 : 6);
-        if (p.trail.length > maxTrail) p.trail.shift();
+        if (!this.headless) {
+          if (!p.trail) p.trail = [];
+          p.trail.push({ x: p.x, y: p.y });
+          const maxTrail = p.isCannon ? 9 : (p.vfx === "fire" || p.vfx === "pierce" ? 8 : 6);
+          if (p.trail.length > maxTrail) p.trail.shift();
+        }
 
         if (p.isCannon) {
           p.t += dt / p.dur;
@@ -1217,7 +1230,7 @@
           if (target) { p.tx = target.x; p.ty = target.y; }
           const dx = p.tx - p.x;
           const dy = p.ty - p.y;
-          const d = Math.hypot(dx, dy);
+          const d = Math.sqrt(dx * dx + dy * dy);
           p.angle = Math.atan2(dy, dx);
           const step = p.speed * dt;
           if (p.vfx === "fire" && Math.random() < 0.45) {
@@ -1279,7 +1292,7 @@
 
         const dx = s.homeX - s.x;
         const dy = s.homeY - s.y;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         if (d > 2) {
           const mv = Math.min(d, 135 * dt);
           s.x += (dx / d) * mv;
@@ -1366,7 +1379,7 @@
           const mr = e.magicRes || 0;
           const shMul = e.shield > 0 ? (1 - getBal("blueShieldDR", 0.4)) : 1;
           const burnBase = getBal("fireBurnDps", 36);
-          const effDps = (mr >= 0.85 ? 2 : burnBase * (1 - mr) * (e.magicVulnTimer > 0 ? 1.28 : 1)) * shMul;
+          const effDps = (mr >= 0.85 ? 2 : burnBase * (1 - mr) * (e.magicVulnTimer > 0 ? 1.18 : 1)) * shMul;
           e.hp -= effDps * dt;
           if (this.checkDeath(e)) continue;
         }
@@ -1423,7 +1436,7 @@
         const spd = e.slowTimer > 0 ? e.speed * getBal("iceSlowFactor", 0.5) : e.speed;
         const dx = wp.x - e.x;
         const dy = wp.y - e.y;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         const step = spd * dt;
         e.progress += step;
 
@@ -1497,7 +1510,7 @@
         const mx = pad.x + Math.cos(t.angle) * 22;
         const my = pad.y + Math.sin(t.angle) * 22;
         this.spawnMuzzle(mx, my, t.angle, beamCol, 22);
-        this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
+        if (!this.headless) this.beams.push({ x1: mx, y1: my, x2: tgt.x, y2: tgt.y, color: beamCol, kind: "railgun", life: 0.28, maxLife: 0.28 });
         this.spawnRing(tgt.x, tgt.y, beamCol, 34, actualChip === "emp" ? "emp_hex" : "normal");
 
         if (actualChip === "emp") {
@@ -1611,8 +1624,8 @@
         dmgMul,
         applyStun,
         stunDur: 1.15,
-        armorShred: applyStun ? 10 : 0,
-        armorPierce: t.classId === "rapid_archer" ? 5 : 0,
+        armorShred: applyStun ? 12 : 0,
+        armorPierce: t.classId === "rapid_archer" ? 7 : 0,
         applyBleed,
         speed: 640,
         color: col,
@@ -1692,7 +1705,7 @@
           let prevX = pad.x, prevY = pad.y;
           const chainDmg = getBal("lightningChainDmg", 46);
           for (const e of targets) {
-            this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", kind: "lightning", seed: Math.random() * 1000, life: 0.28, maxLife: 0.28 });
+            if (!this.headless) this.beams.push({ x1: prevX, y1: prevY, x2: e.x, y2: e.y, color: "#c084fc", kind: "lightning", seed: Math.random() * 1000, life: 0.28, maxLife: 0.28 });
             this.burstParticles(e.x, e.y, "#e879f9", 7, "spark");
             this.applyDamage(e, "arcane", { rawDmg: chainDmg, dmgType: "magic" });
             prevX = e.x; prevY = e.y;
@@ -2001,7 +2014,7 @@
             const segs = 7;
             const dx = b.x2 - b.x1;
             const dy = b.y2 - b.y1;
-            const len = Math.max(1, Math.hypot(dx, dy));
+            const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
             const nx = -dy / len;
             const ny = dx / len;
             const pts = [{ x: b.x1, y: b.y1 }];
