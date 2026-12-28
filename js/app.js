@@ -39,6 +39,10 @@
       this.bestEndlessWave = this.loadEndlessBest();
       this.roguePicks = [];
       this.roguePatchCount = 0;
+      this.leaderboard = window.LeaderboardClient ? new window.LeaderboardClient() : null;
+      this.replayRun = null;
+      this.currentWavePrep = [];
+      this.lastReplayToken = "";
       this.seenTips = new Set();
       this.stageIdx = 0;
       this.stage = null;
@@ -278,6 +282,25 @@
       if (rogueHealBtn) {
         rogueHealBtn.addEventListener("click", () => this.buyRogueHeal());
       }
+
+      const openLb = () => {
+        window.TacAudio.snap();
+        this.openLeaderboardModal();
+      };
+      const lbTitleBtn = $("#btn-open-lb-title");
+      if (lbTitleBtn) lbTitleBtn.addEventListener("click", openLb);
+      const lbHudBtn = $("#btn-leaderboard");
+      if (lbHudBtn) lbHudBtn.addEventListener("click", openLb);
+      const lbCloseBtn = $("#btn-close-lb");
+      if (lbCloseBtn) lbCloseBtn.addEventListener("click", () => $("#leaderboard-overlay").classList.remove("active"));
+      const lbRefreshBtn = $("#btn-lb-refresh");
+      if (lbRefreshBtn) lbRefreshBtn.addEventListener("click", () => this.renderLeaderboardModal());
+      const rsSubmitBtn = $("#btn-rs-submit");
+      if (rsSubmitBtn) rsSubmitBtn.addEventListener("click", () => this.submitCurrentReplay());
+      const rsCopyBtn = $("#btn-rs-copy");
+      if (rsCopyBtn) rsCopyBtn.addEventListener("click", () => this.copyCurrentReplay());
+      const rsOpenLbBtn = $("#btn-rs-open-lb");
+      if (rsOpenLbBtn) rsOpenLbBtn.addEventListener("click", openLb);
 
       $("#btn-prts-launch").addEventListener("click", () => {
         $("#result-overlay").classList.remove("active");
@@ -753,6 +776,20 @@
     }
 
     handleMatchEnd(isWin) {
+      if (this.replayRun && !this.coop.active) {
+        const cfg = {};
+        for (const [cid, val] of Object.entries(this.classes)) {
+          if (!val || !Array.isArray(val.primary)) continue;
+          cfg[cid] = { p: [...val.primary] };
+          if (val.targetMode) cfg[cid].t = val.targetMode;
+        }
+        this.replayRun.w[this.waveIdx] = {
+          pr: [...this.currentWavePrep],
+          c: cfg,
+          dr: [],
+        };
+        this.currentWavePrep = [];
+      }
       if (this.coop.active && this.coop.role === 1) {
         this.broadcastSnapshot();
         this.net.send({ type: "match_end", win: isWin });
@@ -965,6 +1002,11 @@
       }
       this.roguePicks = [];
       this.roguePatchCount = 0;
+      this.replayRun = this.stage.isEndless
+        ? { v: 1, s: (Math.floor(Math.random() * 0x7ffffffe) + 1), w: [] }
+        : null;
+      this.currentWavePrep = [];
+      this.lastReplayToken = "";
       $("#rogue-draft-overlay").classList.remove("active");
       this.gold = this.stage.startGold || 0;
       this.waveIdx = 0;
@@ -1068,15 +1110,16 @@
       if (this.gold < cost) return;
       this.spendGold(cost);
       this.roguePatchCount++;
-      this.engine.rogueBuffs.allDmgMul = +((this.engine.rogueBuffs.allDmgMul || 1) * 1.08).toFixed(3);
+      this.engine.rogueBuffs.allDmgMul = +((this.engine.rogueBuffs.allDmgMul || 1) + 0.08).toFixed(3);
+      if (this.replayRun && !this.coop.active) this.currentWavePrep.push(["p"]);
       this.roguePicks.push({
         id: `prep_patch_${this.roguePatchCount}`,
-        code: `All.dmg *= 1.08`,
-        desc: `备战热修补丁 #${this.roguePatchCount}：全家族所有炮台伤害永久 +8%`,
+        code: `All.dmg += 8%`,
+        desc: `备战热修补丁 #${this.roguePatchCount}：全家族所有炮台基础伤害永久 +8%（加算）`,
       });
       window.TacAudio.upgradePulse();
       this.renderRogueHud();
-      this.showPingToast(`⚡ 全员伤害补丁 +8% 已注入！（当前总倍率 ${Math.round(this.engine.rogueBuffs.allDmgMul * 100)}%）`);
+      this.showPingToast(`⚡ 全员伤害补丁 +8% 已注入！（当前加算总倍率 ${Math.round(this.engine.rogueBuffs.allDmgMul * 100)}%）`);
     }
 
     buyRogueHeal() {
@@ -1086,6 +1129,7 @@
       if (this.gold < cost || this.engine.coreHp >= maxCap) return;
       this.spendGold(cost);
       this.engine.coreHp = Math.min(maxCap, this.engine.coreHp + 1);
+      if (this.replayRun && !this.coop.active) this.currentWavePrep.push(["h"]);
       this.updateCoreHud(this.engine.coreHp, this.engine.maxCoreHp);
       window.TacAudio.upgradePulse();
       this.renderRogueHud();
@@ -1132,12 +1176,21 @@
 
       const rollChoices = () => {
         const pool = (window.ROGUELIKE_AUGMENTS || []).slice();
-        for (let i = pool.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [pool[i], pool[j]] = [pool[j], pool[i]];
+        if (window.ReplayKit && this.replayRun) {
+          choices = window.ReplayKit.rollDraftChoices(pool, this.replayRun.s, clearedWaveNum, rerolls);
+        } else {
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          choices = pool.slice(0, 3);
         }
-        choices = pool.slice(0, 3);
         pickedIndices = new Set();
+      };
+      const recordDraftAct = (act) => {
+        if (!this.replayRun || this.coop.active) return;
+        const wRec = this.replayRun.w[clearedWaveNum - 1];
+        if (wRec && Array.isArray(wRec.dr)) wRec.dr.push(act);
       };
 
       const finishDraft = () => {
@@ -1224,6 +1277,7 @@
             if (!aug || pickedIndices.has(idx)) return;
             if (pickedIndices.size === 0) {
               pickedIndices.add(idx);
+              recordDraftAct(["pk", idx]);
               applyAug(aug);
               this.showPingToast(`已注入协议：${aug.code}（${aug.name}）`);
               // If player can't afford extra buy (160 gold), close smoothly right away!
@@ -1237,6 +1291,7 @@
               if (this.gold < cost) return;
               this.spendGold(cost);
               pickedIndices.add(idx);
+              recordDraftAct(["pk", idx]);
               applyAug(aug);
               this.showPingToast(`💎 额外加购成功：${aug.code}（-${cost}🪙）`);
               if (pickedIndices.size >= choices.length || this.gold < getExtraBuyCost()) {
@@ -1257,6 +1312,7 @@
           if (this.gold < cost) return;
           this.spendGold(cost);
           rerolls++;
+          recordDraftAct(["rr"]);
           rollChoices();
           renderDraft();
         };
@@ -1328,6 +1384,9 @@
     }
 
     handleRallyChange(padId, x, y) {
+      if (this.replayRun && !this.coop.active) {
+        this.currentWavePrep.push(["r", padId, Math.round(x), Math.round(y)]);
+      }
       if (this.coop.active && this.coop.role === 2) {
         this.net.send({ type: "pad_action", action: "rally", padId, x, y });
       } else if (this.coop.active && this.coop.role === 1) {
@@ -1595,6 +1654,10 @@
       this.waveIdx = snap.waveIdx;
       this.roguePicks = snap.roguePicks ? [...snap.roguePicks] : [];
       this.roguePatchCount = snap.roguePatchCount || 0;
+      this.currentWavePrep = [];
+      if (this.replayRun && Array.isArray(this.replayRun.w)) {
+        this.replayRun.w.length = this.waveIdx;
+      }
       this.selectedPad = null;
       this.shieldAlertedWave = -1;
 
@@ -1809,6 +1872,20 @@
       if (!this.waveStartSnapshot || this.waveStartSnapshot.waveIdx !== this.waveIdx) {
         this.captureWaveSnapshot();
       }
+      if (this.replayRun && !this.coop.active) {
+        const cfg = {};
+        for (const [cid, val] of Object.entries(this.classes)) {
+          if (!val || !Array.isArray(val.primary)) continue;
+          cfg[cid] = { p: [...val.primary] };
+          if (val.targetMode) cfg[cid].t = val.targetMode;
+        }
+        this.replayRun.w[this.waveIdx] = {
+          pr: [...this.currentWavePrep],
+          c: cfg,
+          dr: [],
+        };
+        this.currentWavePrep = [];
+      }
       if (this.coop.active && this.coop.role === 1) {
         this.coop.ready = { 1: false, 2: false };
         this.updateCoopHud();
@@ -1836,6 +1913,20 @@
       }
       this.updateWaveHud();
       this.updateRewindHud();
+      if (this.replayRun && !this.coop.active) {
+        const cfg = {};
+        for (const [cid, val] of Object.entries(this.classes)) {
+          if (!val || !Array.isArray(val.primary)) continue;
+          cfg[cid] = { p: [...val.primary] };
+          if (val.targetMode) cfg[cid].t = val.targetMode;
+        }
+        this.replayRun.w[this.waveIdx] = {
+          pr: [...this.currentWavePrep],
+          c: cfg,
+          dr: [],
+        };
+        this.currentWavePrep = [];
+      }
       if (this.coop.active && this.coop.role === 1) {
         this.coop.ready = { 1: false, 2: false };
         this.updateCoopHud();
@@ -2545,6 +2636,7 @@
             window.TacAudio.coin();
             this.renderAllPanels();
           } else if (this.engine.sellOnPad(pad.id)) {
+            if (this.replayRun && !this.coop.active) this.currentWavePrep.push(["s", pad.id]);
             this.addGold(sellVal);
             this.syncEngine();
             this.renderAllPanels();
@@ -2632,6 +2724,7 @@
             window.TacAudio.deploy();
           } else {
             this.engine.deployOnPad(pad.id, cid);
+            if (this.replayRun && !this.coop.active) this.currentWavePrep.push(["d", pad.id, cid]);
             this.syncEngine(cid);
           }
           if (getBaseFamily(cid) === "barracks") {
@@ -2718,7 +2811,144 @@
       const nextBtn = $("#btn-result-next");
       nextBtn.classList.toggle("hidden", !isWin);
       nextBtn.textContent = this.stageIdx < this.stages.length - 1 ? "下一关 ▶" : "↺ 再玩一遍";
+
+      // Endless Anti-Cheat Replay Token & Leaderboard Submission Box
+      const rsBox = $("#replay-submit-box");
+      if (rsBox) {
+        const showReplay = !isWin && this.stage.isEndless && !this.coop.active && !!this.replayRun && !!window.ReplayKit;
+        rsBox.classList.toggle("hidden", !showReplay);
+        if (showReplay) {
+          this.lastReplayToken = window.ReplayKit.encodeReplay({
+            v: 1,
+            s: this.replayRun.s,
+            cw: this.waveIdx,
+            w: this.replayRun.w,
+          });
+          const nickInput = $("#rs-nick-input");
+          if (nickInput && this.leaderboard && !nickInput.value) {
+            nickInput.value = this.leaderboard.getSavedNick();
+          }
+          const fb = $("#rs-feedback");
+          if (fb) { fb.classList.add("hidden"); fb.classList.remove("err"); fb.textContent = ""; }
+          const subBtn = $("#btn-rs-submit");
+          if (subBtn) {
+            subBtn.disabled = this.waveIdx < 1;
+            subBtn.textContent = this.waveIdx < 1 ? "至少守住 1 波可上榜" : "🏆 验真并上榜";
+          }
+        }
+      }
+
       $("#result-overlay").classList.add("active");
+    }
+
+    async copyCurrentReplay() {
+      if (!this.lastReplayToken) return;
+      const fb = $("#rs-feedback");
+      try {
+        await navigator.clipboard.writeText(this.lastReplayToken);
+        if (fb) {
+          fb.classList.remove("hidden", "err");
+          fb.textContent = `✔ 已复制防作弊回放码（${this.lastReplayToken.length} 字符）！发给作者配合录屏即可 2 秒验真领首杀奖。`;
+        }
+      } catch (_) {
+        window.prompt("请复制下方防作弊回放码（CP1. 开头）：", this.lastReplayToken);
+      }
+    }
+
+    async submitCurrentReplay() {
+      if (!this.leaderboard || !this.lastReplayToken) return;
+      const btn = $("#btn-rs-submit");
+      const fb = $("#rs-feedback");
+      const nick = ($("#rs-nick-input") && $("#rs-nick-input").value) || "匿名架构师";
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ 引擎重演校验中..."; }
+      if (fb) { fb.classList.remove("hidden", "err"); fb.textContent = "正在通过确定性状态机重演本局操作..."; }
+      try {
+        const res = await this.leaderboard.submitReplay(nick, this.lastReplayToken, {
+          waves: this.waveIdx,
+          hp: this.engine.coreHp,
+          picksCount: this.roguePicks.length,
+        });
+        if (!res.ok) {
+          if (fb) { fb.classList.add("err"); fb.textContent = `❌ 校验未通过：${res.error || "数据异常"}`; }
+          if (btn) { btn.disabled = false; btn.textContent = "🏆 重新验真"; }
+          return;
+        }
+        if (fb) {
+          fb.classList.remove("err");
+          if (res.mode === "cloud" && res.wonBounty) {
+            fb.textContent = `🎉 恭喜拿下全网 WAVE ${res.wonBounty.wave}+ 首杀！奖品：${res.wonBounty.prize}｜专属兑奖码：${res.wonBounty.claimCode}（请截图找作者核销，全网已自动标记为已领完）`;
+          } else {
+            fb.textContent = res.mode === "cloud"
+              ? `✅ 云端裁判重演通过！官方认证守住 WAVE ${res.verifiedWaves}，当前全网排名 #${res.rank || "?"}！`
+              : `✅ 官方引擎重演通过！认证守住 WAVE ${res.verifiedWaves}，已记入本机榜（点击「复制回放码」可向作者核验首杀）！`;
+          }
+        }
+        if (btn) btn.textContent = "✔ 已验真上榜";
+      } catch (err) {
+        if (fb) { fb.classList.add("err"); fb.textContent = `❌ 提交失败：${err.message}`; }
+        if (btn) { btn.disabled = false; btn.textContent = "🏆 重试提交"; }
+      }
+    }
+
+    openLeaderboardModal() {
+      $("#leaderboard-overlay").classList.add("active");
+      this.renderLeaderboardModal();
+    }
+
+    async renderLeaderboardModal() {
+      if (!this.leaderboard) return;
+      const badge = $("#lb-mode-badge");
+      const bountyGrid = $("#lb-bounty-grid");
+      const body = $("#lb-table-body");
+      const footTip = $("#lb-foot-tip");
+      if (body) body.innerHTML = `<div class="lb-empty">正在读取排行榜...</div>`;
+      try {
+        const data = await this.leaderboard.fetchBoard();
+        const isCloud = data.mode === "cloud";
+        if (badge) {
+          badge.textContent = isCloud ? "🌐 全网云端验分模式" : "🖥️ 本机核验 + 回放码悬赏模式";
+          badge.classList.toggle("cloud", isCloud);
+        }
+        if (footTip) {
+          footTip.textContent = isCloud
+            ? "🔒 全网榜单由 Cloudflare Worker 官方引擎重演验真，F12 改参数直接拒收。"
+            : "🔒 本机成绩经官方引擎确定性重演校验；冲击首杀悬赏请结算时「复制回放码」发给作者验真。";
+        }
+        if (bountyGrid) {
+          const fc = data.firstClears || {};
+          bountyGrid.innerHTML = this.leaderboard.bounties
+            .map((b) => {
+              const w = fc[b.id];
+              return `
+                <div class="lb-bounty-card ${w ? "claimed" : ""}">
+                  <div class="lbb-top"><span>${b.badge}</span><span>${w ? "✔ 首杀已被领完" : "🔥 首杀悬赏中"}</span></div>
+                  <div class="lbb-title">${b.title}</div>
+                  <div class="lbb-prize">${b.prize}</div>
+                  <div class="lbb-winner">${w ? `🏆 已被「${String(w.name || "").replace(/[<>&]/g, "")}」拿下（WAVE ${w.waves} · 已领完）` : "暂无首杀 · 第 1 位经引擎验真过 20 波自动锁定！"}</div>
+                </div>`;
+            })
+            .join("");
+        }
+        if (body) {
+          const rows = data.entries || [];
+          if (rows.length === 0) {
+            body.innerHTML = `<div class="lb-empty">还没有上榜记录！进入「PROTOCOL ∞ 无尽肉鸽」至少守住第 1 波即可验真上榜。</div>`;
+          } else {
+            body.innerHTML = rows
+              .map((r, i) => `
+                <div class="lb-row ${i === 0 ? "lb-top1" : ""}">
+                  <span class="lb-rank">#${i + 1}</span>
+                  <span class="lb-name">${String(r.name || "匿名").replace(/[<>&]/g, "")}</span>
+                  <span class="lb-wave">WAVE ${r.waves}</span>
+                  <span class="lb-hp">❤️ ${r.hp != null ? r.hp : "-"} · 🧩${r.picksCount || 0}</span>
+                  <span class="lb-badge-ok">${r.verified !== false ? "🛡️ 引擎已验真" : "本地记录"}</span>
+                </div>`)
+              .join("");
+          }
+        }
+      } catch (err) {
+        if (body) body.innerHTML = `<div class="lb-empty">读取失败：${err.message}</div>`;
+      }
     }
   }
 

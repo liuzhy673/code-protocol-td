@@ -109,9 +109,12 @@
       this.mousePos = { x: -999, y: -999 };
       this.stagePadInteracted = false; // Tracks whether Dr. has clicked a pad in this stage yet
 
+      this.headless = !!(callbacks && callbacks.headless);
       this._lastTs = performance.now();
-      this.bindMouse();
-      this.startLoop();
+      if (!this.headless) {
+        this.bindMouse();
+        this.startLoop();
+      }
     }
 
     makeDefaultRogueBuffs() {
@@ -290,10 +293,25 @@
     }
 
     startLoop() {
+      const FIXED_DT = 0.02; // 50Hz fixed physics tick for bit-exact deterministic replay across all refresh rates & speeds
+      this._simAcc = 0;
       const tick = (ts) => {
-        const rawDt = Math.min(0.05, (ts - this._lastTs) / 1000);
+        const rawDt = Math.min(0.05, Math.max(0, (ts - this._lastTs) / 1000));
         this._lastTs = ts;
-        this.update(rawDt * this.speedMul, rawDt);
+        if (this.waveActive && !this.paused && !this.ended) {
+          this._simAcc = Math.min(0.25, this._simAcc + rawDt * this.speedMul);
+          while (this._simAcc >= FIXED_DT) {
+            this.update(FIXED_DT, FIXED_DT);
+            this._simAcc -= FIXED_DT;
+            if (!this.waveActive || this.ended) {
+              this._simAcc = 0;
+              break;
+            }
+          }
+        } else {
+          this._simAcc = 0;
+          this.update(rawDt, rawDt);
+        }
         this.render();
         requestAnimationFrame(tick);
       };
@@ -725,8 +743,35 @@
       this.waveActive = true;
       this.spawnQueue = [];
       this.waveClock = 0;
+      this._simAcc = 0;
 
-      for (const s of this.soldiers) s.hp = s.maxHp;
+      if (this.stage.isEndless) {
+        this.killHasteTimer = 0;
+        this.hitstopTimer = 0;
+        this.projectiles = [];
+        this.groundZones = [];
+        for (const s of this.soldiers) {
+          s.hp = s.maxHp;
+          s.alive = true;
+          s.respawnTimer = 0;
+          s.x = s.homeX;
+          s.y = s.homeY;
+          s.engageId = null;
+          s.atkTimer = 0;
+        }
+        for (const p of this.pads) {
+          if (!p.tower) continue;
+          p.tower.fireTimer = 0;
+          p.tower.cannonTimer = 0;
+          p.tower.charge = 0;
+          p.tower.shotCount = 0;
+          p.tower.castCount = 0;
+          p.tower.slotCursor = 0;
+          p.tower.lockTargetId = null;
+        }
+      } else {
+        for (const s of this.soldiers) s.hp = s.maxHp;
+      }
 
       wave.spawns.forEach((grp) => {
         for (let i = 0; i < grp.count; i++) {
@@ -739,7 +784,7 @@
         }
       });
       this.spawnQueue.sort((a, b) => a.at - b.at);
-      window.TacAudio.waveHorn();
+      if (!this.headless) window.TacAudio.waveHorn();
     }
 
     spawnEnemy(typeKey, pathIdx, hpScale = 1) {
@@ -947,9 +992,10 @@
 
       let finalDmg = base * dmgMul;
       if (this.rogueBuffs) {
-        finalDmg *= (this.rogueBuffs.allDmgMul || 1);
-        if (dmgType === "magic") finalDmg *= (this.rogueBuffs.mageDmgMul || 1);
-        else if (kind === "shot") finalDmg *= (this.rogueBuffs.archerDmgMul || 1);
+        let dmgBonus = (this.rogueBuffs.allDmgMul || 1) - 1;
+        if (dmgType === "magic") dmgBonus += (this.rogueBuffs.mageDmgMul || 1) - 1;
+        else if (kind === "shot") dmgBonus += (this.rogueBuffs.archerDmgMul || 1) - 1;
+        finalDmg *= 1 + dmgBonus;
       }
       if (dmgType === "magic") {
         if (enemy.magicVulnTimer > 0 && (enemy.magicRes || 0) < 0.8) finalDmg *= 1.28;
@@ -1023,7 +1069,7 @@
       }
       this.burstParticles(enemy.x, enemy.y, enemy.color, enemy.heavyClass ? 24 : 16);
       this.spawnRing(enemy.x, enemy.y, enemy.color, enemy.heavyClass ? 46 : 32);
-      window.TacAudio.kill();
+      if (!this.headless) window.TacAudio.kill();
       return true;
     }
 
@@ -1741,7 +1787,7 @@
       this.burstParticles(p.tx, p.ty, isLava ? "#fb923c" : p.color, 18, isLava ? "ember" : "spark");
       this.burstParticles(p.tx, p.ty, "rgba(148,163,184,0.55)", 7, "smoke");
       this.shake = Math.max(this.shake, isQuake ? 7 : 5);
-      window.TacAudio.kill();
+      if (!this.headless) window.TacAudio.kill();
 
       const applyWave = (mult = 1) => {
         const cap = getBal("cannonMaxTargets", 4) + ((this.rogueBuffs && this.rogueBuffs.cannonCapBonus) || 0);

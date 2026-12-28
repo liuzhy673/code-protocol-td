@@ -1,0 +1,14 @@
+name = "code-protocol-leaderboard"
+main = "leaderboard_worker.js"
+compatibility_date = "2026-12-01"
+
+# 部署步骤（零费用，Cloudflare Workers 免费额度每天 10 万次请求）：
+# 1. npx wrangler login
+# 2. npx wrangler kv namespace create LB_KV
+# 3. 把返回的 id 填到下方 [[kv_namespaces]] 中
+# 4. npx wrangler deploy
+# 5. 把输出的 https://code-protocol-leaderboard.xxx.workers.dev 填入 js/leaderboard.js 的 API_URL
+
+# [[kv_namespaces]]
+# binding = "LB_KV"
+# id = "在此填入你的 KV Namespace ID"

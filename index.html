@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CODE: PROTOCOL — 代码防线协议</title>
-  <link rel="stylesheet" href="style.css?v=20261228b" />
+  <link rel="stylesheet" href="style.css?v=20261228c" />
 </head>
 <body>
   <!-- 开场封面 -->
@@ -34,6 +34,9 @@
         <button id="btn-open-coop-title" class="tac-btn tac-btn-coop tac-btn-lg">
           <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           双人联机协防
+        </button>
+        <button id="btn-open-lb-title" class="tac-btn tac-btn-lg">
+          🏆 排行榜 / 首杀悬赏
         </button>
         <button id="btn-open-mv-title" class="tac-btn tac-btn-neko tac-btn-lg hidden">
           <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -100,6 +103,7 @@
         <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         联机
       </button>
+      <button id="btn-leaderboard" class="tac-btn tac-btn-sm" title="无尽排行榜、首杀悬赏与防作弊回放验证">🏆 榜单</button>
       <button id="btn-neko-tip" class="tac-btn tac-btn-sm" title="重新打开本关交互导览">
         <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         教程
@@ -410,6 +414,21 @@
       <div id="result-formula" class="result-formula"></div>
       <div id="result-stats" class="result-stats"></div>
 
+      <!-- 无尽肉鸽模式：防作弊回放凭证 + 排行榜提交区 -->
+      <div id="replay-submit-box" class="replay-submit-box hidden">
+        <div class="rs-head">
+          <span class="head-tag tag-gold">🛡️ 防作弊操作回放凭证</span>
+          <span id="rs-status" class="mono-dim">确定性状态机回放校验（F12 改参数无效）</span>
+        </div>
+        <div class="rs-row">
+          <input id="rs-nick-input" class="coop-input rs-nick" type="text" maxlength="16" placeholder="输入你的昵称上榜（最多16字）" />
+          <button id="btn-rs-submit" class="tac-btn tac-btn-sm tac-btn-amber">🏆 验真并上榜</button>
+          <button id="btn-rs-copy" class="tac-btn tac-btn-sm">📋 复制回放码</button>
+          <button id="btn-rs-open-lb" class="tac-btn tac-btn-sm">查看榜单</button>
+        </div>
+        <div id="rs-feedback" class="rs-feedback hidden"></div>
+      </div>
+
       <!-- 连续失败 3 次后弹出：AUTO-PILOT 自动演示询问卡片 -->
       <div id="prts-offer-box" class="prts-offer-box hidden">
         <div class="prts-offer-head">
@@ -449,6 +468,34 @@
     </div>
   </div>
 
+  <!-- 无尽排行榜 & 首杀悬赏弹窗 -->
+  <div id="leaderboard-overlay" class="overlay">
+    <div class="lb-modal-card">
+      <div class="lb-head">
+        <div class="lb-title-wrap">
+          <span class="head-tag tag-gold">PROTOCOL ∞ // 排行榜 &amp; 首杀悬赏</span>
+          <span id="lb-mode-badge" class="lb-mode-badge">本地核验模式</span>
+        </div>
+        <button id="btn-close-lb" class="mini-icon-btn" title="关闭">✕</button>
+      </div>
+
+      <div class="lb-bounty-strip">
+        <div class="lb-sec-title">🧋 首杀悬赏榜（凭「防作弊回放码」+ 关键波录屏核验领奖）</div>
+        <div id="lb-bounty-grid" class="lb-bounty-grid"></div>
+      </div>
+
+      <div class="lb-table-wrap">
+        <div class="lb-sec-title">🏆 无尽波次排行（仅收录通过官方引擎确定性重演校验的成绩）</div>
+        <div id="lb-table-body" class="lb-table-body"></div>
+      </div>
+
+      <div class="lb-foot">
+        <span id="lb-foot-tip" class="mono-dim">🔒 所有成绩基于 50Hz 确定性操作回放校验；改前端参数无法通过官方引擎重演。</span>
+        <button id="btn-lb-refresh" class="tac-btn tac-btn-sm">🔄 刷新榜单</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 第 7 关通关彩蛋：音乐 MV 放映厅 -->
   <div id="mv-overlay" class="overlay">
     <div class="mv-theater-card">
@@ -476,12 +523,14 @@
     </div>
   </div>
 
-  <script src="js/audio.js?v=20261228b"></script>
-  <script src="js/stages.js?v=20261228b"></script>
-  <script src="js/sprites.js?v=20261228b"></script>
-  <script src="js/td_engine.js?v=20261228b"></script>
-  <script src="js/ending_mv.js?v=20261228b"></script>
-  <script src="js/net.js?v=20261228b"></script>
-  <script src="js/app.js?v=20261228b"></script>
+  <script src="js/audio.js?v=20261228c"></script>
+  <script src="js/stages.js?v=20261228c"></script>
+  <script src="js/sprites.js?v=20261228c"></script>
+  <script src="js/td_engine.js?v=20261228c"></script>
+  <script src="js/replay.js?v=20261228c"></script>
+  <script src="js/leaderboard.js?v=20261228c"></script>
+  <script src="js/ending_mv.js?v=20261228c"></script>
+  <script src="js/net.js?v=20261228c"></script>
+  <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>

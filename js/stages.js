@@ -85,14 +85,14 @@
       accent: "#ff3358", apply: (b) => { b.executeBonus += 0.28; },
     },
     {
-      id: "buff_archer", tag: "CLASS BUFF", code: "Archer.dmg *= 1.18",
-      name: "弓箭父类穿甲强化", desc: "Archer 及其全部 4 个继承子类伤害永久 +18%",
-      accent: "#38bdf8", apply: (b) => { b.archerDmgMul = +(b.archerDmgMul * 1.18).toFixed(3); },
+      id: "buff_archer", tag: "CLASS BUFF", code: "Archer.dmg += 18%",
+      name: "弓箭父类穿甲强化", desc: "Archer 及其全部 4 个继承子类基础伤害永久 +18%（加算）",
+      accent: "#38bdf8", apply: (b) => { b.archerDmgMul = +(b.archerDmgMul + 0.18).toFixed(3); },
     },
     {
-      id: "buff_mage", tag: "CLASS BUFF", code: "Mage.dmg *= 1.18",
-      name: "法师父类奥能增幅", desc: "Mage 及其全部 3 个继承子类法伤与灼烧永久 +18%",
-      accent: "#b57bff", apply: (b) => { b.mageDmgMul = +(b.mageDmgMul * 1.18).toFixed(3); },
+      id: "buff_mage", tag: "CLASS BUFF", code: "Mage.dmg += 18%",
+      name: "法师父类奥能增幅", desc: "Mage 及其全部 3 个继承子类法伤与灼烧永久 +18%（加算）",
+      accent: "#b57bff", apply: (b) => { b.mageDmgMul = +(b.mageDmgMul + 0.18).toFixed(3); },
     },
     {
       id: "buff_cannon_cap", tag: "CLASS BUFF", code: "Cannon.max_targets += 1",
@@ -100,9 +100,9 @@
       accent: "#fb923c", apply: (b) => { b.cannonCapBonus += 1; },
     },
     {
-      id: "buff_barracks", tag: "CLASS BUFF", code: "Barracks.hp *= 1.25",
-      name: "兵营父类重甲改装", desc: "Barracks 及其全部子类士兵最大生命与自回血永久 +25%",
-      accent: "#10b981", apply: (b) => { b.barracksHpMul = +(b.barracksHpMul * 1.25).toFixed(3); },
+      id: "buff_barracks", tag: "CLASS BUFF", code: "Barracks.hp += 25%",
+      name: "兵营父类重甲改装", desc: "Barracks 及其全部子类士兵最大生命与自回血永久 +25%（加算）",
+      accent: "#10b981", apply: (b) => { b.barracksHpMul = +(b.barracksHpMul + 0.25).toFixed(3); },
     },
     {
       id: "buff_emp_overload", tag: "PROTOCOL", code: "EMP.overload += 24",
@@ -118,7 +118,9 @@
 
   function generateEndlessWave(waveIdx) {
     const n = waveIdx + 1;
-    const hpScale = +(1 + waveIdx * 0.14 + Math.max(0, waveIdx - 5) * 0.08).toFixed(2);
+    const baseLinear = 1 + waveIdx * 0.14 + Math.max(0, waveIdx - 5) * 0.08;
+    const lateExp = waveIdx >= 8 ? Math.pow(1.062, waveIdx - 7) : 1;
+    const hpScale = +(baseLinear * lateExp).toFixed(2);
     const spawns = [];
     // Upper lane (path 0): physical targets (swarms, magic_golems, runners)
     spawns.push({ type: "swarm", path: 0, count: Math.min(42, 16 + n * 3), interval: Math.max(0.24, 0.42 - n * 0.015), delay: 0.4, hpScale });
